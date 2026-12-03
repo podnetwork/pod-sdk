@@ -183,6 +183,16 @@ describe("applyOrdersFrame — events", () => {
     expect(o.initialSize).toBe(-175484776695621584627n);
   });
 
+  it("moves the order's end only when a `modify` carries one", () => {
+    const modify = (end?: number): WireOrdersFrame => ({
+      ...MODIFY_FRAME,
+      events: [{ k: "modify", id: "0xa9a5", px: "37990000000000000000", sz: "5000000000000000000", end }],
+    });
+    expect(apply(modify(1785843739500000), [resting({ endMs: 1785843600000 })]).get("0xa9a5")!.endMs)
+      .toBe(1785843739500);
+    expect(apply(modify(), [resting({ endMs: 1785843600000 })]).get("0xa9a5")!.endMs).toBe(1785843600000);
+  });
+
   it("cancels by id", () => {
     const frame: WireOrdersFrame = { ...MODIFY_FRAME, events: [{ k: "cancel", id: "0xa9a5" }] };
     expect(apply(frame, [resting()]).get("0xa9a5")!.status).toBe("canceled");

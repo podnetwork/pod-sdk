@@ -526,6 +526,8 @@ export type ActivityEntry =
       size: bigint;
       oldPrice: bigint;
       oldSize: bigint;
+      /** The order's new end (ms); present only when the update moved it. */
+      endMs?: number;
     }
   | {
       activityType: "termination";

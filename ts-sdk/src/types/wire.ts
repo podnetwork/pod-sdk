@@ -371,6 +371,8 @@ export interface WireOrderEvent {
   px?: WireDecimal;
   /** `modify`: the size after the change, as an **unsigned magnitude**. */
   sz?: WireDecimal;
+  /** `modify`: the order's new end (micros). **Present only when the update moved it.** */
+  end?: number;
 }
 
 export interface WirePositionsPush {
@@ -492,7 +494,17 @@ export type WireActivityEntry =
       pa?: WireDecimal;
       pnl?: WireDecimal;
     }
-  | { k: "modify"; id: Hex; book: Hex; px: WireDecimal; sz: WireDecimal; old_px: WireDecimal; old_sz: WireDecimal }
+  | {
+      k: "modify";
+      id: Hex;
+      book: Hex;
+      px: WireDecimal;
+      sz: WireDecimal;
+      old_px: WireDecimal;
+      old_sz: WireDecimal;
+      /** The order's new end (micros). **Present only when the update moved it.** */
+      end?: number;
+    }
   | {
       k: "termination";
       id: Hex;

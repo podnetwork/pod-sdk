@@ -29,6 +29,7 @@ const CLOB_ABI = parseAbi([
   "function submitOrder(bytes32 orderbookId, int256 size, uint256 price, uint8 orderType, uint128 deadline, uint128 ttl, bool reduceOnly, bool ioc)",
   "function cancel(bytes32 orderbookId, bytes32 canceledOrder, uint128 deadline)",
   "function update(bytes32 orderbookId, bytes32 updatedOrder, uint256 newSize, uint256 newPrice, address token, uint128 deadline)",
+  "function updateV2(bytes32 orderbookId, bytes32 updatedOrder, uint256 newSize, uint256 newPrice, uint128 deadline, uint128 ttl)",
   // TriggerType { TakeProfit=0, StopLoss=1 } ; TriggerGrouping { None=0, Position=1 }
   "function submitTrigger(bytes32 orderbookId, int256 size, uint256 limitPrice, uint256 triggerPrice, uint8 triggerType, uint8 grouping, uint128 deadline, uint128 ttl, bool reduceOnly, bool ioc)",
   "function cancelTrigger(bytes32 orderbookId, bytes32 triggerOrder, uint128 deadline)",
@@ -234,13 +235,22 @@ export interface UpdateOrderParams {
   lotSize?: bigint;
   auctionIntervalUs?: number;
   deadline?: number; // ms; default far future
+  /**
+   * The order's new end time (ms), like {@link SubmitOrderParams.ttl}; floored to the
+   * auction interval when given. It may move the end later or earlier. Omitted keeps
+   * the order's end and sends `update`; given, it sends `updateV2`, which a network
+   * refuses until it has activated it ("updateV2 is not active yet"), and refuses an
+   * end less than one auction interval after the batch that includes it ("Order TTL
+   * is too short").
+   */
+  ttl?: number;
 }
 
 /**
- * Amend a resting order's price and/or size in place via the CLOB's native
- * `update` (no cancel+resubmit, so the order keeps its id and queue identity).
- * Aligns price to the tick, size to the lot and deadline to the auction interval,
- * like {@link buildSubmitOrder}.
+ * Amend a resting order's price, size and optionally end in place via the CLOB's
+ * native `update`/`updateV2` (no cancel+resubmit, so the order keeps its id and
+ * queue identity). Aligns price to the tick, size to the lot, and deadline and ttl
+ * to the auction interval, like {@link buildSubmitOrder}.
  */
 export function buildUpdateOrder(p: UpdateOrderParams): PodTxRequest {
   const nowUs = BigInt(Date.now()) * 1000n;
@@ -249,11 +259,17 @@ export function buildUpdateOrder(p: UpdateOrderParams): PodTxRequest {
   const size = p.lotSize ? alignSize(mag, p.lotSize) : mag;
   const interval = p.auctionIntervalUs ? BigInt(p.auctionIntervalUs) : 0n;
   const deadline = alignDeadline(us(p.deadline, nowUs + FAR_US), interval);
-  const data = encodeFunctionData({
-    abi: CLOB_ABI,
-    functionName: "update",
-    args: [p.orderbookId, p.orderId, size, price, p.token, deadline],
-  }) as Hex;
+  const data = (p.ttl === undefined
+    ? encodeFunctionData({
+        abi: CLOB_ABI,
+        functionName: "update",
+        args: [p.orderbookId, p.orderId, size, price, p.token, deadline],
+      })
+    : encodeFunctionData({
+        abi: CLOB_ABI,
+        functionName: "updateV2",
+        args: [p.orderbookId, p.orderId, size, price, deadline, alignDeadline(us(p.ttl, 0n), interval)],
+      })) as Hex;
   return { to: CLOB_ADDRESS, data, value: 0n, type: "eip1559", maxPriorityFeePerGas: 0n, gas: 1_000_000n };
 }
 

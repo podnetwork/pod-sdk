@@ -1722,7 +1722,7 @@ components:
 
     ActivityModify:
       type: object
-      description: A resting order's price and/or size changed in place. Sizes are unsigned.
+      description: A resting order's price, size and/or end changed in place. Sizes are unsigned.
       required: [k, id, book, px, sz, old_px, old_sz]
       properties:
         k: { type: string, enum: [modify] }
@@ -1732,6 +1732,10 @@ components:
         sz: { $ref: '#/components/schemas/DecimalUint256' }
         old_px: { $ref: '#/components/schemas/DecimalUint256' }
         old_sz: { $ref: '#/components/schemas/DecimalUint256' }
+        end:
+          type: integer
+          format: int64
+          description: The order's new end (microseconds). Present only when the update moved it; absent on entries indexed before nodes stored it.
 
     ActivityTermination:
       type: object

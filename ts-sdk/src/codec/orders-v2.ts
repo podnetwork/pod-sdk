@@ -170,6 +170,7 @@ export function applyEvent(
       // `sz` is an unsigned magnitude, so the side comes from the order we hold.
       const sign = order.initialSize < 0n ? -1n : 1n;
       order.initialSize = sign * dec(event.sz);
+      if (event.end !== undefined) order.endMs = endMsFromUs(event.end);
       return {};
     }
     case "fill": {
