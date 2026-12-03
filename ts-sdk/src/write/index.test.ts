@@ -112,6 +112,7 @@ const CLOB_TEST_ABI = parseAbi([
   "function update(bytes32 orderbookId, bytes32 updatedOrder, uint256 newSize, uint256 newPrice, address token, uint128 deadline)",
   "function submitTrigger(bytes32 orderbookId, int256 size, uint256 limitPrice, uint256 triggerPrice, uint8 triggerType, uint8 grouping, uint128 deadline, uint128 ttl, bool reduceOnly, bool ioc)",
   "function updateTrigger(bytes32 orderbookId, bytes32 triggerOrder, int256 newSize, uint256 newLimitPrice, uint256 newTriggerPrice, uint128 deadline)",
+  "function updateV2(bytes32 orderbookId, bytes32 updatedOrder, uint256 newSize, uint256 newPrice, uint128 deadline, uint128 ttl)",
   "function submitBatch(bytes[] inner)",
 ]);
 
@@ -171,6 +172,28 @@ describe("buildUpdateOrder", () => {
     });
     expect(encodedSize(tx(OFF_LOT))).toBe(3n * LOT);
     expect(encodedSize(tx(-OFF_LOT))).toBe(3n * LOT); // contract takes a magnitude
+  });
+
+  it("sends updateV2 with the new end only when a ttl is given", () => {
+    const tx = (ttl?: number) => buildUpdateOrder({
+      orderbookId: ORDERBOOK,
+      orderId: TX,
+      price: 10n ** 18n,
+      size: 3n * LOT,
+      token: TOKEN,
+      auctionIntervalUs: 500_000,
+      deadline: 1_700_000_000_000,
+      ttl,
+    });
+    expect(decodeFunctionData({ abi: CLOB_TEST_ABI, data: tx().data }).functionName).toBe("update");
+    const moved = tx(1_700_000_180_300);
+    expect(moved.data.slice(0, 10)).toBe(
+      toFunctionSelector("updateV2(bytes32,bytes32,uint256,uint256,uint128,uint128)"),
+    );
+    // The end is floored to the auction interval, like submitOrder's.
+    expect(decodeFunctionData({ abi: CLOB_TEST_ABI, data: moved.data }).args).toEqual([
+      ORDERBOOK, TX, 3n * LOT, 10n ** 18n, 1_700_000_000_000_000n, 1_700_000_180_000_000n,
+    ]);
   });
 });
 

@@ -87,6 +87,19 @@ What that means in practice:
 
 **Amendments are checked the same way.** An `update` that re-queues a post-only order — a price change, or a size increase — is checked against the book as it stood before the batch. If the new price crosses it, the update is rejected with code `post_only_would_cross` and the order is cancelled. An update that only *decreases* the size keeps its queue priority and is never checked.
 
+### Moving an order's end
+
+`updateV2` is `update` plus a `ttl`, so one call can reprice or resize an order and move its end. The end may move later or earlier. `ttl` is read like `submitOrder`'s: below ten years (in microseconds) it is a duration from the batch that includes the update, otherwise an absolute timestamp; `0` keeps the order's end.
+
+Queue place follows the rule for `update`: an update that only moves the end, or moves it and decreases the size, keeps the order's place; a price change or a size increase sends it to the back of its level.
+
+An update that moves the end is refused, and the order left as it was, when:
+
+- the network has not activated `updateV2` yet: `updateV2 is not active yet`;
+- the new end is less than one `auction_interval` after the batch that includes the update: `Order TTL is too short`.
+
+The refusal reaches `pod_orders_v2` and `pod_activity` as a `modify_reject` with code `unspecified` and the message in `why`. When an update moves the end, the `modify` event of `pod_orders_v2` and `pod_activity`, the activity history, and the `modified` update of `pod_orders` carry the new end.
+
 ### Transfers between accounts
 
 `transfer` moves `amount` of `token` from the signer's balance to another account's balance. Both sides are accounts on Pod, so the funds stay on the network and the recipient can trade them immediately.
@@ -266,6 +279,27 @@ contract Orderbook {
         uint256 newPrice,
         address token,
         uint128 deadline
+    ) public {}
+
+    /**
+     * @notice Updates an existing open order, and can move its end. Like `update`
+     *         without `token`, plus `ttl`.
+     * @param orderbookId The unique identifier of the market the order belongs to.
+     * @param updatedOrder The `order_id` of the order to update, as for `update`.
+     * @param newSize The new size for the order.
+     * @param newPrice The new price for the order.
+     * @param deadline The Unix timestamp after which this update is invalid in microseconds. Must be a multiple of the market's `auction_interval`.
+     * @param ttl The order's new end in microseconds, read like `submitOrder`'s `ttl`:
+     *        below ten years it is a duration from the batch that includes the update,
+     *        otherwise an absolute timestamp. `0` keeps the order's end.
+     */
+    function updateV2(
+        bytes32 orderbookId,
+        bytes32 updatedOrder,
+        uint256 newSize,
+        uint256 newPrice,
+        uint128 deadline,
+        uint128 ttl
     ) public {}
 
     // --- Data Retrieval ---
