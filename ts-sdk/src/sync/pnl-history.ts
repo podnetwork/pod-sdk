@@ -286,8 +286,10 @@ export class PnlHistoryCache {
     return out;
   }
 
+  /** Replaces any events already cached in [from, to): two overlapping runs
+   * on one cache can both fetch a range before either adds it. */
   add(from: number, to: number, events: PnlEvent[]): void {
-    this.events = this.events.concat(events).sort(newestFirst);
+    this.events = this.events.filter((e) => e.timeUs < from || e.timeUs >= to).concat(events).sort(newestFirst);
     this.coverage.push({ from, to });
     this.coverage.sort((a, b) => a.from - b.from);
     const merged: { from: number; to: number }[] = [];

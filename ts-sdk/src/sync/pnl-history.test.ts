@@ -325,6 +325,26 @@ describe("PnlHistoryCache", () => {
     await fetchPnlHistory(below.deps, "0x1", { from: 0, points: 200 });
     expect(wide.calls.fills).toBeLessThan(below.calls.fills);
   });
+
+  it("replaces events when a range is added again instead of duplicating them", () => {
+    const c = new PnlHistoryCache();
+    const ev = (timeUs: number): PnlEvent => ({ market: PERP, timeUs, deltaSize: W(1), price: W(100), kind: "fill" });
+    c.add(100, 200, [ev(150), ev(120)]);
+    c.add(100, 200, [ev(150), ev(120)]);
+    expect(c.slice(0, 500).map((e) => e.timeUs)).toEqual([150, 120]);
+    c.add(150, 300, [ev(250), ev(150)]);
+    expect(c.slice(0, 500).map((e) => e.timeUs)).toEqual([250, 150, 120]);
+    expect(c.missing(100, 300)).toEqual([]);
+  });
+
+  it("keeps overlapping runs on one cache equal to a single run", async () => {
+    const one = await fetchPnlHistory(stubDeps(new PnlHistoryCache()).deps, "0x1", { from: 0, points: 200 });
+    const cache = new PnlHistoryCache();
+    const [a, b] = await Promise.all([0, 1].map(() => fetchPnlHistory(stubDeps(cache).deps, "0x1", { from: 0, points: 200 })));
+    expect(a?.points).toEqual(one.points);
+    expect(b?.points).toEqual(one.points);
+    expect(cache.slice(0, NOW_US + 1)).toHaveLength(stubEvents().length);
+  });
 });
 
 describe("PnlHistoryCache eviction", () => {
