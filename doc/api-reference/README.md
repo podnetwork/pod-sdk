@@ -40,6 +40,7 @@ View transactions in the app
 | WebSocket       | `wss://brahma.pod.network`                                   |
 | Chain ID        | `1293`                                                       |
 | Explorer        | `https://app.exotic.xyz/explorer`                            |
+| Status Page     | `https://status.pod.network`                                 |
 | Currency Symbol | `USD`                                                        |
 | EVM Version     | `Prague` (Ethereum block 22,431,084, Released May 7th, 2025) |
 {% endtab %}
