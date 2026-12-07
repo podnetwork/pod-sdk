@@ -4010,7 +4010,7 @@ components:
             - `cancel_reject` — a cancel the engine refused. The order still rests; it is named by
               `id`, the requester by `by`, and `code`/`why` say why.
             - `expire` — removed on reaching its TTL, or an IOC remainder killed in its admission batch.
-            - `modify` — a resting order's price and/or size changed in place.
+            - `modify` — a resting order's price, size and/or end changed in place.
             - `modify_reject` — an amendment the engine refused. The order is untouched; `code` says why.
         o:
           type: integer
@@ -4134,6 +4134,10 @@ components:
         sz:
           type: string
           description: '`modify` only: the order''s size after the change, 1e18-scaled decimal.'
+        end:
+          type: integer
+          format: int64
+          description: '`modify` only: the order''s new end (microseconds). Present only when the update moved it.'
 
     OrderUpdate:
       type: object
@@ -4148,8 +4152,9 @@ components:
           status, so an engine removal — such as a refused post-only order — is
           indistinguishable from a cancel the trader sent. Use `pod_orders_v2`, whose `cancel` event
           carries `st`, if you need to tell them apart.
-        - `modified`: a resting order's price and/or size was changed in place by an `update`
-          intent — `type`, `order_id`, and the new `new_price` / `new_size` are present.
+        - `modified`: a resting order's price, size and/or end was changed in place by an
+          `update` or `updateV2` intent — `type`, `order_id`, and the new `new_price` /
+          `new_size` are present, and `new_end` when the update moved the order's end.
         - `fill`: the `OrderFillUpdate` fields are inlined alongside `type`.
       required: [type]
       properties:
@@ -4166,6 +4171,10 @@ components:
         new_size:
           $ref: '#/components/schemas/HexUint256'
           description: '`modified` only: the order''s remaining base size after the change (1e18, unsigned magnitude — side is unchanged from the original `new`).'
+        new_end:
+          type: integer
+          format: int64
+          description: '`modified` only: the order''s new end (microseconds). Present only when the update moved it.'
       # `new`/`invalid` additionally carry every `Order` field; `fill` carries every
       # `OrderFillUpdate` field (both inlined next to `type`).
 
@@ -5062,7 +5071,7 @@ components:
           `fills: []`. ADL closes appear as orders with `kind` `adl` or `adl_counterparty`,
           followed by their `fill`s.
         - `fill` — `id, book, b, q, tb, tq, tf, f?, st?, pa?, pnl?`.
-        - `modify` — a resting order changed in place: `id, book, px, sz, old_px, old_sz`.
+        - `modify` — a resting order changed in place: `id, book, px, sz, old_px, old_sz, end?`.
         - `termination` — an order left the book other than by filling: `id, book, st, expr?`.
         - `backstop` — a perp position swept to the backstop (`book` set), or the terminal cash
           sweep (`book` omitted): `book?, sz, cash, mark, eq, pnl`.
@@ -5149,6 +5158,10 @@ components:
         old_sz:
           type: string
           description: '`modify`: the size before the change, unsigned.'
+        end:
+          type: integer
+          format: int64
+          description: '`modify`: the order''s new end (microseconds). Present only when the update moved it.'
         cash:
           type: string
           description: '`backstop`: signed cash moved with it.'

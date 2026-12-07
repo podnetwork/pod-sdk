@@ -61,6 +61,10 @@ describe("decodeActivityEntry", () => {
     expect(decodeActivityEntry({
       k: "modify", id: id(1), book: BOOK, px: units(101n), sz: units(3n), old_px: units(100n), old_sz: units(2n),
     }, MS)).toMatchObject({ activityType: "modify", price: 101n * WAD, size: 3n * WAD, oldPrice: 100n * WAD, oldSize: 2n * WAD });
+    expect(decodeActivityEntry({
+      k: "modify", id: id(1), book: BOOK, px: units(101n), sz: units(3n), old_px: units(100n), old_sz: units(2n),
+      end: 1785843739500000,
+    }, MS)).toMatchObject({ activityType: "modify", endMs: 1785843739500 });
     const termination = decodeActivityEntry({ k: "termination", id: id(1), book: BOOK, st: "self_trade_canceled" }, MS);
     expect(termination).toMatchObject({ activityType: "termination", status: "self_trade_canceled" });
     expect(termination).not.toHaveProperty("totalBase");

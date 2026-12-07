@@ -2,7 +2,7 @@ import type { ActivityEntry, ActivityEvent, Order, OrderEventKind } from "../typ
 import type { WireActivityEntry, WireOrderEvent } from "../types/wire.js";
 import { decodeOrder } from "./decode.js";
 import { applyEvent } from "./orders-v2.js";
-import { dec, decOpt, usToMs } from "./units.js";
+import { dec, decOpt, endMsFromUs, usToMs } from "./units.js";
 
 /** One activity row, or `undefined` for an unknown kind. */
 export function decodeActivityEntry(e: WireActivityEntry, timeMs: number): ActivityEntry | undefined {
@@ -35,6 +35,7 @@ export function decodeActivityEntry(e: WireActivityEntry, timeMs: number): Activ
         size: dec(e.sz),
         oldPrice: dec(e.old_px),
         oldSize: dec(e.old_sz),
+        endMs: endMsFromUs(e.end),
       };
     case "termination":
       return {
@@ -115,7 +116,7 @@ export function asOrderEvent(e: WireActivityEntry): WireOrderEvent | undefined {
     case "fill":
       return { k: "fill", id: e.id, b: e.b, q: e.q, tb: e.tb, tq: e.tq, tf: e.tf, f: e.f, st: e.st, pa: e.pa, pnl: e.pnl };
     case "modify":
-      return { k: "modify", id: e.id, px: e.px, sz: e.sz };
+      return { k: "modify", id: e.id, px: e.px, sz: e.sz, end: e.end };
     case "termination":
       return { k: e.st === "expired" ? "expire" : "cancel", id: e.id, st: e.st, expr: e.expr };
     default:
