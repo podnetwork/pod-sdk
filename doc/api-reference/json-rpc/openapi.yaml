@@ -128,6 +128,8 @@ paths:
                 result:
                   - id: "0x0000000000000000000000000000000000000000000000000000000000000001"
                     name: "NVDAx/USD"
+                    owner: "0x91c0bd77e886a5c18c319f1bdfffe4cb772551b7"
+                    status: "active"
                     base_token_address: "0x0000000000000000000000000000000000000001"
                     quote_token_address: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
                     base_token_symbol: "NVDAx"
@@ -147,14 +149,20 @@ paths:
                     lot_size: "0x1"
                     min_notional: "0x0"
                     max_leverage: 1
+                    initial_margin: "0xde0b6b3a7640000"
                     oracle_price: null
                     mark_price: null
                     funding_rate: null
                     funding_index: null
+                    funding_settling_index: null
                     funding_last_updated: null
                     open_interest: null
+                    timestamp: 1704153600000000
                   - id: "0x0000000000000000000000000000000000000000000000000000000000000007"
                     name: "NVDA/USD"
+                    owner: "0x91c0bd77e886a5c18c319f1bdfffe4cb772551b7"
+                    status: "active"
+                    live_at: 1704067200000000
                     base_token_address: "0x0000000000000000000000000000000000000007"
                     quote_token_address: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
                     base_token_symbol: "NVDA"
@@ -174,12 +182,17 @@ paths:
                     lot_size: "0x1"
                     min_notional: "0x0"
                     max_leverage: 20
+                    initial_margin: "0xb1a2bc2ec50000"
                     oracle_price: "0x796e3ea3f8ab00000"
                     mark_price: "0x796e3ea3f8ab00000"
                     funding_rate: "0"
                     funding_index: "0"
+                    funding_settling_index: "0"
                     funding_last_updated: 1704153600000000
                     open_interest: "0x0"
+                    max_open_interest: "0x3635c9adc5dea00000"
+                    max_oracle_price: "0x4be4e7267b6ae00000"
+                    timestamp: 1704153600000000
                 id: 1
 
   /ob_getOrderbook:
@@ -361,8 +374,8 @@ paths:
                   description: |
                     Positional parameters:
                     1. `address` (Address): The address to get orders for
-                    2. `query` (OrdersQuery): Query parameters with optional orderbook_id, limit, cursor, and status filter
-                    3. `timestamp` (integer, optional): The lowest indexer round accepted, in microseconds — typically the highest `timestamp` already held. The node answers once its indexer reaches it; otherwise error `995` after its wait (default 2s), with the indexer's current round as `data`. Pass `null` for `query` to omit it.
+                    2. `query` (OrdersQuery, required): Query parameters with optional orderbook_id, limit, cursor, and status filter
+                    3. `timestamp` (integer, optional): The lowest indexer round accepted, in microseconds — typically the highest `timestamp` already held. The node answers once its indexer reaches it; otherwise error `995` after its wait (default 2s), with the indexer's current round as `data`. `query` is required and cannot be `null`; pass `{}` to use its defaults.
                   items:
                     oneOf:
                       - $ref: '#/components/schemas/Address'
@@ -516,9 +529,12 @@ paths:
                   total_unrealized_pnl: "0"
                   total_realized_pnl: "0"
                   perps_equity: "0"
-                  account_value: "0x21e19e0c9bab2400000"
+                  account_value: "10000000000000000000000"
                   cash: "0"
                   withdrawable_cash: "0x0"
+                  max_leverage:
+                    - orderbook_id: "0x0000000000000000000000000000000000000000000000000000000000000007"
+                      max_leverage: 10
                 id: 1
 
   /ob_getFills:
@@ -588,11 +604,11 @@ paths:
                       order_id: "0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890"
                       order_type: "limit"
                       initial_size: "1000000000000000000"
-                      fee: "0"
-                      base_amount: "500000000000000000"
-                      quote_amount: "2500000000000000000"
+                      fee: "0x0"
+                      base_amount: "0x6f05b59d3b20000"
+                      quote_amount: "0x22b1c8c1227a0000"
                       timestamp: 1704153600000000
-                      price: "5000000000000000000"
+                      price: "0x4563918244f40000"
                 id: 1
 
   /ob_getBackstopTransfers:
@@ -630,8 +646,8 @@ paths:
                   description: |
                     Positional parameters:
                     1. `address` (Address): The address to get backstop transfers for
-                    2. `query` (BackstopTransfersQuery): Optional filters — `orderbook_id`, `limit` (clamped to `[1, 200]`), and `cursor`
-                    3. `timestamp` (integer, optional): The lowest indexer round accepted, in microseconds — typically the highest `timestamp` already held. The node answers once its indexer reaches it; otherwise error `995` after its wait (default 2s), with the indexer's current round as `data`. Pass `null` for `query` to omit it.
+                    2. `query` (BackstopTransfersQuery, required): Optional filters — `orderbook_id`, `limit` (clamped to `[1, 200]`), and `cursor`
+                    3. `timestamp` (integer, optional): The lowest indexer round accepted, in microseconds — typically the highest `timestamp` already held. The node answers once its indexer reaches it; otherwise error `995` after its wait (default 2s), with the indexer's current round as `data`. `query` is required and cannot be `null`; pass `{}` to use its defaults.
                   items:
                     oneOf:
                       - $ref: '#/components/schemas/Address'
@@ -702,8 +718,8 @@ paths:
                   description: |
                     Positional parameters:
                     1. `address` (Address): The address to get triggers for
-                    2. `query` (TriggersQuery): Optional filters — `orderbook_id`, `limit` (clamped to `[1, 200]`), and `cursor`
-                    3. `timestamp` (integer, optional): The lowest tick deadline accepted, in microseconds — typically the highest `timestamp` already held. The node answers once its last executed tick reaches it; otherwise error `995` after its wait (default 2s). Pass `null` for `query` to omit it.
+                    2. `query` (TriggersQuery, required): Optional filters — `orderbook_id`, `limit` (clamped to `[1, 200]`), and `cursor`
+                    3. `timestamp` (integer, optional): The lowest tick deadline accepted, in microseconds — typically the highest `timestamp` already held. The node answers once its last executed tick reaches it; otherwise error `995` after its wait (default 2s). `query` is required and cannot be `null`; pass `{}` to use its defaults.
                   items:
                     oneOf:
                       - $ref: '#/components/schemas/Address'
@@ -865,8 +881,8 @@ paths:
                   type: array
                   description: |
                     Positional parameters:
-                    1. `query` (SolutionsQuery): optional `orderbook_id`, `since`, `until`, and `limit`
-                    2. `timestamp` (integer, optional): The lowest indexer round accepted, in microseconds — typically the highest `timestamp` already held. The node answers once its indexer reaches it; otherwise error `995` after its wait (default 2s), with the indexer's current round as `data`. Pass `null` for `query` to omit it.
+                    1. `query` (SolutionsQuery, required): optional `orderbook_id`, `since`, `until`, and `limit`
+                    2. `timestamp` (integer, optional): The lowest indexer round accepted, in microseconds — typically the highest `timestamp` already held. The node answers once its indexer reaches it; otherwise error `995` after its wait (default 2s), with the indexer's current round as `data`. `query` is required and cannot be `null`; pass `{}` to use its defaults.
                   items:
                     oneOf:
                       - $ref: '#/components/schemas/SolutionsQuery'
@@ -900,15 +916,20 @@ paths:
                 jsonrpc: "2.0"
                 result:
                   solutions:
-                    - orderbook_id: "0x0000000000000000000000000000000000000000000000000000000000000007"
-                      timestamp: 1704153599500000
-                      clearing_price: "0x796e3ea3f8ab00000"
-                      mark_price: "0x796e3ea3f8ab00000"
-                      volume: "0x2386f26fc10000"
-                      oracle_price: "0x796e3ea3f8ab00000"
-                      funding_rate: "0"
-                      funding_index: "0"
-                      open_interest: "0x0"
+                    - orderbook_id: "0x0000000000000000000000000000000000000000000000000000000000000001"
+                      timestamp: 1796734505500000
+                      clearing_price: "0x7364d071fb5f80000"
+                      mark_price: "0x7309ebd7bffa02bc0"
+                      volume: "0x0"
+                      oracle_price: "0x73031e7a51db14000"
+                      funding_rate: "552337789994300"
+                      funding_index: "102365355288139754713881962597"
+                      open_interest: "0x40c24fc43c5da548566"
+                      mark_best_bid: "0x73106ff231f520000"
+                      mark_best_ask: "0x734c63ab4e8ad0000"
+                      premium_ema: "30634416374657565"
+                      impact_bid: "0x73106ff231f520000"
+                      impact_ask: "0x738857646b2080000"
                 id: 1
 
   # ==========================================
@@ -995,6 +1016,436 @@ paths:
                 properties:
                   jsonrpc: { type: string }
                   result: { type: string, example: "0x50d" }
+                  id: { type: integer }
+
+  /eth_blockNumber:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Block Number
+      operationId: eth_blockNumber
+      description: Returns the height of the latest block. Errors with code `-32002` before the first block exists.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "eth_blockNumber" }
+                id: { type: integer, default: 1 }
+                params: { type: array, default: [] }
+      responses:
+        '200':
+          description: Block height (hex-encoded)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result: { type: string, example: "0x8c1607" }
+                  id: { type: integer }
+
+  /eth_getBlockByNumber:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Block by Number
+      operationId: eth_getBlockByNumber
+      description: |
+        Returns the block at a height, or `null` when there is none (past the tip, pruned, or no block yet).
+
+        A block is one executed solution tick. `timestamp` is the tick deadline in seconds.
+        `parentHash`, the roots, `logsBloom`, `miner`, `size`, `gasLimit` and `gasUsed` are
+        placeholders (zero). With `full_transactions` false, `transactions` holds hashes; with
+        true, `Transaction` objects (a block with more than 10,000 transactions is then refused).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, params, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "eth_getBlockByNumber" }
+                id: { type: integer, default: 1 }
+                params:
+                  type: array
+                  description: |
+                    Parameters:
+                    1. `block` (string): Hex height, or a tag: `latest`, `pending`, `safe` and `finalized` all mean the latest block; `earliest` the oldest retained block
+                    2. `full_transactions` (boolean): Return full transaction objects instead of hashes
+                  example: ["latest", false]
+      responses:
+        '200':
+          description: Block object, or `null` if there is no such block.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result:
+                    type: object
+                    nullable: true
+                  id: { type: integer }
+              example:
+                jsonrpc: "2.0"
+                result:
+                  baseFeePerGas: "0x3b9aca00"
+                  difficulty: "0x0000000000000000"
+                  extraData: "0x0000000000000000000000000000000000000000"
+                  gasLimit: "0x0"
+                  gasUsed: "0x0"
+                  hash: "0xa20416d9d193a1df3fc5c76369700d5c38c57f6e550035c6ce0d1880f3fc9756"
+                  logsBloom: "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+                  miner: "0x0000000000000000000000000000000000000000"
+                  mixHash: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  nonce: "0x0000000000000000"
+                  number: "0x8c1715"
+                  parentHash: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  receiptsRoot: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  sha3Uncles: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  size: "0x0"
+                  stateRoot: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  timestamp: "0x6b17fed8"
+                  transactions:
+                    - "0x0ca33940255b38b1222637973772e6f1e41da0af1be85c47b17d72ae4d7484e0"
+                    - "0x13254f1ee42d07546bcbe9f7b9c0876279f0acf44721fc350b38354007ab6122"
+                  transactionsRoot: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  uncles: []
+                id: 1
+
+  /eth_getBlockByHash:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Block by Hash
+      operationId: eth_getBlockByHash
+      description: |
+        Returns the block with the given hash, or `null` if not found.
+
+        A block is one executed solution tick. `timestamp` is the tick deadline in seconds.
+        `parentHash`, the roots, `logsBloom`, `miner`, `size`, `gasLimit` and `gasUsed` are
+        placeholders (zero). With `full_transactions` false, `transactions` holds hashes; with
+        true, `Transaction` objects (a block with more than 10,000 transactions is then refused).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, params, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "eth_getBlockByHash" }
+                id: { type: integer, default: 1 }
+                params:
+                  type: array
+                  description: |
+                    Parameters:
+                    1. `block_hash` (bytes32): The block hash
+                    2. `full_transactions` (boolean): Return full transaction objects instead of hashes
+                  example: ["0xa20416d9d193a1df3fc5c76369700d5c38c57f6e550035c6ce0d1880f3fc9756", false]
+      responses:
+        '200':
+          description: Block object, or `null` if there is no such block.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result:
+                    type: object
+                    nullable: true
+                  id: { type: integer }
+              example:
+                jsonrpc: "2.0"
+                result:
+                  baseFeePerGas: "0x3b9aca00"
+                  difficulty: "0x0000000000000000"
+                  extraData: "0x0000000000000000000000000000000000000000"
+                  gasLimit: "0x0"
+                  gasUsed: "0x0"
+                  hash: "0xa20416d9d193a1df3fc5c76369700d5c38c57f6e550035c6ce0d1880f3fc9756"
+                  logsBloom: "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+                  miner: "0x0000000000000000000000000000000000000000"
+                  mixHash: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  nonce: "0x0000000000000000"
+                  number: "0x8c1715"
+                  parentHash: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  receiptsRoot: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  sha3Uncles: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  size: "0x0"
+                  stateRoot: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  timestamp: "0x6b17fed8"
+                  transactions:
+                    - "0x0ca33940255b38b1222637973772e6f1e41da0af1be85c47b17d72ae4d7484e0"
+                    - "0x13254f1ee42d07546bcbe9f7b9c0876279f0acf44721fc350b38354007ab6122"
+                  transactionsRoot: "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  uncles: []
+                id: 1
+
+  /eth_gasPrice:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Gas Price
+      operationId: eth_gasPrice
+      description: Returns the base fee, a chain-wide constant of 1 gwei.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "eth_gasPrice" }
+                id: { type: integer, default: 1 }
+                params: { type: array, default: [] }
+      responses:
+        '200':
+          description: Gas price in wei (hex-encoded)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result: { type: string, example: "0x3b9aca00" }
+                  id: { type: integer }
+
+  /eth_maxPriorityFeePerGas:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Max Priority Fee
+      operationId: eth_maxPriorityFeePerGas
+      description: Always returns `0x0`; only the base fee is charged.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "eth_maxPriorityFeePerGas" }
+                id: { type: integer, default: 1 }
+                params: { type: array, default: [] }
+      responses:
+        '200':
+          description: Priority fee in wei (hex-encoded)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result: { type: string, example: "0x0" }
+                  id: { type: integer }
+
+  /eth_maxFeePerGas:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Max Fee
+      operationId: eth_maxFeePerGas
+      description: Returns the base fee, a chain-wide constant of 1 gwei.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "eth_maxFeePerGas" }
+                id: { type: integer, default: 1 }
+                params: { type: array, default: [] }
+      responses:
+        '200':
+          description: Max fee in wei (hex-encoded)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result: { type: string, example: "0x3b9aca00" }
+                  id: { type: integer }
+
+  /eth_syncing:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Sync Status
+      operationId: eth_syncing
+      description: Always returns `false`.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "eth_syncing" }
+                id: { type: integer, default: 1 }
+                params: { type: array, default: [] }
+      responses:
+        '200':
+          description: Always `false`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result: { type: boolean, example: false }
+                  id: { type: integer }
+
+  /eth_getCode:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Code
+      operationId: eth_getCode
+      description: |
+        Pod contracts are enshrined and have no EVM bytecode. Returns the placeholder `0x60006000`
+        for a known contract address, so wallets recognise it as a contract, and `0x` otherwise.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, params, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "eth_getCode" }
+                id: { type: integer, default: 1 }
+                params:
+                  type: array
+                  description: |
+                    Parameters:
+                    1. `address` (address): The address to check
+                    2. `block` (string): Block number or tag; ignored
+                  example: ["0x50d0000000000000000000000000000000000001", "latest"]
+      responses:
+        '200':
+          description: Placeholder bytecode, or `0x`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result: { type: string, example: "0x60006000" }
+                  id: { type: integer }
+
+  /eth_feeHistory:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Fee History
+      operationId: eth_feeHistory
+      description: |
+        Returns a constant fee history: every `baseFeePerGas` is 1 gwei, every `gasUsedRatio` is
+        `0.5`, and every reward is `0x0`.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, params, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "eth_feeHistory" }
+                id: { type: integer, default: 1 }
+                params:
+                  type: array
+                  description: |
+                    Parameters:
+                    1. `block_count` (string): Number of blocks, hex-encoded; at most 1024
+                    2. `newest_block` (string): Hex height, or `latest` / `pending`
+                    3. `reward_percentiles` (array of number): At most 100 entries
+                  example: ["0x1", "latest", []]
+      responses:
+        '200':
+          description: Fee history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result:
+                    type: object
+                    properties:
+                      oldestBlock: { type: string }
+                      baseFeePerGas: { type: array, items: { type: string } }
+                      gasUsedRatio: { type: array, items: { type: number } }
+                      reward: { type: array, items: { type: array, items: { type: string } } }
+                  id: { type: integer }
+              example:
+                jsonrpc: "2.0"
+                result:
+                  baseFeePerGas: ["0x3b9aca00", "0x3b9aca00"]
+                  gasUsedRatio: [0.5]
+                  oldestBlock: "0x8c171b"
+                  reward: [[]]
+                id: 1
+
+  /net_version:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Network ID
+      operationId: net_version
+      description: Returns the chain ID as a decimal string.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "net_version" }
+                id: { type: integer, default: 1 }
+                params: { type: array, default: [] }
+      responses:
+        '200':
+          description: Chain ID (decimal)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result: { type: string, example: "1293" }
+                  id: { type: integer }
+
+  /web3_clientVersion:
+    post:
+      tags: [Ethereum Interface (eth_)]
+      summary: Get Client Version
+      operationId: web3_clientVersion
+      description: Returns `pod/` followed by the node's git version.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "web3_clientVersion" }
+                id: { type: integer, default: 1 }
+                params: { type: array, default: [] }
+      responses:
+        '200':
+          description: Client version
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result: { type: string, example: "pod/sha-d2d19e6" }
                   id: { type: integer }
 
   /eth_getTransactionByHash:
@@ -2090,9 +2541,10 @@ paths:
       summary: Get Account Info
       operationId: pod_getAccountInfo
       description: |
-        Returns an account's finalized/expected nonces and last finalized transaction as this node
-        sees them. Public and unauthenticated diagnostic info. Returns null when the account has
-        never finalized a transaction.
+        Returns an account's next finalized nonce as this node sees it. `expected_nonce` and
+        `last_finalized_tx` are placeholders (see `AccountInfoResponse`). Public and
+        unauthenticated diagnostic info. Returns null when the account has never finalized a
+        transaction.
       requestBody:
         content:
           application/json:
@@ -2202,9 +2654,9 @@ paths:
       summary: Get Votes at a Nonce
       operationId: pod_getVotes
       description: |
-        Returns the votes observed for a given (account, nonce): the voter set per transaction hash
-        plus the BOT voters. Returns null when no votes are pending at that nonce (never seen, or
-        already finalized).
+        Returns the votes this node counted for a tx, an intent or a solution, named either as
+        `[tx_hash]` or as `[account, nonce]`: the voter set per transaction hash. Returns null when
+        the node holds none (never seen, or cleaned up).
       requestBody:
         content:
           application/json:
@@ -2218,9 +2670,9 @@ paths:
                 params:
                   type: array
                   description: |
-                    Parameters:
-                    1. `account` (address): The account whose votes to inspect.
-                    2. `nonce` (integer): The nonce to inspect.
+                    Parameters, one of:
+                    - `[tx_hash]` (bytes32): The transaction to inspect. `account` and `nonce` in the response are null when the node does not hold its body.
+                    - `[account, nonce]` (address, integer): Every transaction this node holds at that nonce.
                   example: ["0x742d35Cc6634C0532925a3b844Bc9e7595f2bD28", 42]
       responses:
         '200':
@@ -2244,8 +2696,8 @@ paths:
       description: |
         Fetches full signed transactions by hash. The request hash list is capped server-side, and
         the response is additionally truncated to the node's max response body size — a transaction
-        that does not fit is omitted (re-request whatever is missing). Each returned item is a signed
-        Pod transaction (EIP-1559 envelope plus signature); decode with the Pod SDK.
+        that does not fit is omitted (re-request whatever is missing). Each returned item is a
+        `SignedTransaction`.
       requestBody:
         content:
           application/json:
@@ -2276,15 +2728,36 @@ paths:
                   jsonrpc: { type: string }
                   result:
                     type: array
-                    items: { type: object, description: A signed Pod transaction. }
+                    items: { $ref: '#/components/schemas/SignedTransaction' }
                   id: { type: integer }
+              example:
+                jsonrpc: "2.0"
+                result:
+                  - tx:
+                      Eip1559:
+                        chainId: "0x50d"
+                        nonce: "0x1"
+                        gas: "0xf4240"
+                        maxFeePerGas: "0x3b9aca00"
+                        maxPriorityFeePerGas: "0x0"
+                        to: "0x50d0000000000000000000000000000000000001"
+                        value: "0x0"
+                        accessList: []
+                        input: "0xa98b3cbd000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                    hash: [114, 175, 231, 96, 236, 238, 247, 49, 191, 51, 88, 69, 136, 187, 133, 244, 101, 244, 141, 221, 178, 3, 129, 66, 67, 155, 215, 89, 43, 68, 122, 91]
+                    signature: "0x866b420e612ad5e35d4eb736e0b00d1263edf8e438f20424778e2021de425da54ca5fdb7a749fde43a63db99ee35a0b94110313b7efbd86cf40114ee5e96992c00"
+                    signer: "0xffe5f58624f504da5143ce936923e1536e547640"
+                id: 1
 
   /pod_listTransactions:
     post:
       tags: [Network & Consensus (pod_)]
       summary: List Transactions
       operationId: pod_listTransactions
-      description: Lists signed transactions, newest first, optionally filtered by sender and/or recipient.
+      description: |
+        Lists signed transactions, optionally filtered by sender and/or recipient. Newest first, except
+        with only `from_account`: then highest nonce first. The reply may be shorter than `limit` if it
+        would exceed the response size limit; the oldest rows are dropped.
       requestBody:
         content:
           application/json:
@@ -2301,7 +2774,7 @@ paths:
                     Parameters (all optional, positional):
                     1. `from_account` (address, nullable): filter by sender.
                     2. `to_account` (address, nullable): filter by recipient.
-                    3. `limit` (integer, nullable): maximum number of transactions to return (default and cap 10,000).
+                    3. `limit` (integer, nullable): maximum number of transactions to return (default and cap 1,000).
                   example: ["0x742d35Cc6634C0532925a3b844Bc9e7595f2bD28", null, 100]
       responses:
         '200':
@@ -2314,8 +2787,26 @@ paths:
                   jsonrpc: { type: string }
                   result:
                     type: array
-                    items: { type: object, description: A signed Pod transaction. }
+                    items: { $ref: '#/components/schemas/SignedTransaction' }
                   id: { type: integer }
+              example:
+                jsonrpc: "2.0"
+                result:
+                  - tx:
+                      Eip1559:
+                        chainId: "0x50d"
+                        nonce: "0x1"
+                        gas: "0xf4240"
+                        maxFeePerGas: "0x3b9aca00"
+                        maxPriorityFeePerGas: "0x0"
+                        to: "0x50d0000000000000000000000000000000000001"
+                        value: "0x0"
+                        accessList: []
+                        input: "0xa98b3cbd000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                    hash: [114, 175, 231, 96, 236, 238, 247, 49, 191, 51, 88, 69, 136, 187, 133, 244, 101, 244, 141, 221, 178, 3, 129, 66, 67, 155, 215, 89, 43, 68, 122, 91]
+                    signature: "0x866b420e612ad5e35d4eb736e0b00d1263edf8e438f20424778e2021de425da54ca5fdb7a749fde43a63db99ee35a0b94110313b7efbd86cf40114ee5e96992c00"
+                    signer: "0xffe5f58624f504da5143ce936923e1536e547640"
+                id: 1
 
   /pod_getProcessedDeposits:
     post:
@@ -2347,6 +2838,56 @@ paths:
                   jsonrpc: { type: string }
                   result: { $ref: '#/components/schemas/ProcessedDepositsResponse' }
                   id: { type: integer }
+
+  /pod_getBridgeClaimSignatures:
+    post:
+      tags: [Network & Consensus (pod_)]
+      summary: Get Bridge Claim Signatures
+      operationId: pod_getBridgeClaimSignatures
+      description: |
+        Returns whatever claim signatures this node holds for a withdrawal, with no n − f threshold.
+        An unknown transaction hash returns an empty array, never an error.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method, params, id]
+              properties:
+                jsonrpc: { type: string, default: "2.0" }
+                method: { type: string, default: "pod_getBridgeClaimSignatures" }
+                id: { type: integer, default: 1 }
+                params:
+                  type: array
+                  description: |
+                    Parameters:
+                    1. `tx_hash` (bytes32): The withdrawal transaction hash
+                  example: ["0xf74e07ff80dc54c7e894396954326fe13f07d176746a6a29d0ea34922b856402"]
+      responses:
+        '200':
+          description: Claim signatures held by this node
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc: { type: string }
+                  result:
+                    type: array
+                    items:
+                      type: object
+                      required: [validator_index, signature]
+                      properties:
+                        validator_index: { type: integer }
+                        signature:
+                          type: array
+                          items: { type: integer, minimum: 0, maximum: 255 }
+                          description: Compact `(r, s)` signature as an array of byte values; `v` is not included.
+                  id: { type: integer }
+              example:
+                jsonrpc: "2.0"
+                result: []
+                id: 1
 
   /pod_getPrecompiles:
     post:
@@ -2485,57 +3026,15 @@ paths:
                   result: { $ref: '#/components/schemas/ValidatorStatusResponse' }
                   id: { type: integer }
 
-  /pod_getValidatorAccountStatus:
-    post:
-      tags: [Network & Consensus (pod_)]
-      summary: Get Validator Account Status
-      operationId: pod_getValidatorAccountStatus
-      description: |
-        Returns how a specific validator has voted with respect to a specific account: what it has
-        (or hasn't) voted at each pending nonce, as seen by this node. Returns null when the
-        validator address is not in the current committee.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [jsonrpc, method, params, id]
-              properties:
-                jsonrpc: { type: string, default: "2.0" }
-                method: { type: string, default: "pod_getValidatorAccountStatus" }
-                id: { type: integer, default: 1 }
-                params:
-                  type: array
-                  description: |
-                    Parameters:
-                    1. `validator` (address): The validator to inspect.
-                    2. `account` (address): The account to inspect.
-                  items: { $ref: '#/components/schemas/Address' }
-                  example: ["0x1111111111111111111111111111111111111111", "0x742d35Cc6634C0532925a3b844Bc9e7595f2bD28"]
-      responses:
-        '200':
-          description: Validator's per-nonce vote state for the account, or null if the validator is not in the committee
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  jsonrpc: { type: string }
-                  result:
-                    $ref: '#/components/schemas/ValidatorAccountStatusResponse'
-                    nullable: true
-                  id: { type: integer }
-
   /pod_getAccountDiagnostics:
     post:
       tags: [Network & Consensus (pod_)]
       summary: Get Account Diagnostics
       operationId: pod_getAccountDiagnostics
       description: |
-        Returns a full diagnostic snapshot of a single account across all committee validators:
-        per-validator vote state, CLOB pending-solution presence, and equivocation
-        detection — all in one call. Votes are read for at most the 256 oldest pending nonces; when more
-        are pending, `current_vote` (the vote on the latest pending nonce) reports `not_seen`.
+        Returns a diagnostic snapshot of a single account. Only `account`, `next_finalized_nonce`
+        and `quorum` carry live values; every other field is a fixed placeholder (see
+        `AccountDiagnosticsResponse`).
       requestBody:
         content:
           application/json:
@@ -2571,8 +3070,8 @@ paths:
       summary: Get Node Status
       operationId: pod_status
       description: |
-        Returns the operational status of the node. Currently exposes `read_only` — when true, the
-        node rejects `sendRawTransaction` submissions. Public and unauthenticated.
+        Returns the operational status of the node: `read_only` and `paused`. Public and
+        unauthenticated.
       requestBody:
         content:
           application/json:
@@ -3141,6 +3640,12 @@ components:
             hex-encoded unsigned 256-bit integer —
             `mark_price * Σ |position.size|` across every open cross-margin
             position on this market. `null` for spot markets.
+        max_open_interest:
+          $ref: '#/components/schemas/HexUint256'
+          description: Perp markets only. Cap on `Σ |position.size|` over both sides (1e18-scaled size); fills that open or grow a position stop at it. Omitted for spot markets.
+        max_oracle_price:
+          $ref: '#/components/schemas/HexUint256'
+          description: Perp markets only. Cap on the oracle price (1e18-scaled); a higher price is clamped to it. Omitted for spot markets.
         timestamp:
           type: integer
           format: int64
@@ -4386,6 +4891,17 @@ components:
           type: integer
           format: int64
           description: 'Deadline of the last executed tick on the answering node, in microseconds, read together with the state above; 0 before the first tick. Ticks execute in lockstep, so this value is comparable across nodes: when reading through several nodes, keep the response with the highest `timestamp` seen for the account and drop lower ones. Also returned by `GET /v1/clob/positions/{account}` and `GET /v1/clob/balances/{account}`.'
+        max_leverage:
+          type: array
+          description: The account's own max leverage per perp market, as set. Opening on a market uses the lower of it and the market's `max_leverage`. Markets without a setting are absent.
+          items:
+            type: object
+            required: [orderbook_id, max_leverage]
+            properties:
+              orderbook_id:
+                $ref: '#/components/schemas/Bytes32'
+              max_leverage:
+                type: integer
 
     # ==========================================
     # Network & Consensus (pod_) RESPONSE TYPES
@@ -4461,16 +4977,53 @@ components:
           type: array
           items: { $ref: '#/components/schemas/VoterResponse' }
 
+    SignedTransaction:
+      type: object
+      description: A signed Pod transaction, as returned by `pod_getTransactions` and `pod_listTransactions`.
+      required: [tx, hash, signature, signer]
+      properties:
+        tx:
+          type: object
+          description: The unsigned transaction, wrapped in its type tag. Pod transactions are `Eip1559`.
+          properties:
+            Eip1559:
+              type: object
+              properties:
+                chainId: { $ref: '#/components/schemas/HexUint256' }
+                nonce: { $ref: '#/components/schemas/HexUint256' }
+                gas: { $ref: '#/components/schemas/HexUint256' }
+                maxFeePerGas: { $ref: '#/components/schemas/HexUint256' }
+                maxPriorityFeePerGas: { $ref: '#/components/schemas/HexUint256' }
+                to: { $ref: '#/components/schemas/Address' }
+                value: { $ref: '#/components/schemas/HexUint256' }
+                accessList: { type: array, items: { type: object } }
+                input: { $ref: '#/components/schemas/HexBytes' }
+        hash:
+          type: array
+          description: The transaction hash as an array of 32 byte values (not a hex string).
+          minItems: 32
+          maxItems: 32
+          items: { type: integer, minimum: 0, maximum: 255 }
+        signature:
+          $ref: '#/components/schemas/HexBytes'
+          description: 65-byte signature (r, s, v).
+        signer:
+          $ref: '#/components/schemas/Address'
+
     AccountNonceVotesResponse:
       type: object
       description: Votes observed for a given (account, nonce), as tracked by this node's vote accounting. Returned by `pod_getVotes` and embedded in a pending `pod_getTxStatus`.
-      required: [account, nonce, txs, bot_voters, total_tx_votes, quorum]
+      required: [account, nonce, txs, bot_voters, total_tx_votes, quorum, solution_deadline]
       properties:
         account:
           $ref: '#/components/schemas/Address'
+          nullable: true
+          description: Null when the node does not hold the tx body.
         nonce:
           type: integer
           format: int64
+          nullable: true
+          description: Null when the node does not hold the tx body.
         txs:
           type: array
           items: { $ref: '#/components/schemas/TxVotesResponse' }
@@ -4478,13 +5031,17 @@ components:
         bot_voters:
           type: array
           items: { $ref: '#/components/schemas/VoterResponse' }
-          description: Validators that voted BOT (bottom / no-op) at this (account, nonce).
+          description: Always empty.
         total_tx_votes:
           type: integer
           description: Distinct validators that voted for any tx (each counted once even when equivocating).
         quorum:
           type: integer
           description: Votes required for a certificate (n − f).
+        solution_deadline:
+          type: string
+          nullable: true
+          description: The batch deadline in microseconds, as a decimal string, when the tx is a solution; null otherwise.
 
     ProcessedDepositsResponse:
       type: object
@@ -4513,9 +5070,10 @@ components:
         expected_nonce:
           type: integer
           format: int64
-          description: The next nonce the account is expected to submit.
+          description: Always equal to `next_finalized_nonce`; the node does not track it separately.
         last_finalized_tx:
           $ref: '#/components/schemas/Bytes32'
+          description: Always the zero hash; the node does not track it.
 
     Precompile:
       type: object
@@ -4602,11 +5160,14 @@ components:
     PodStatus:
       type: object
       description: Operational status of the node.
-      required: [read_only]
+      required: [read_only, paused]
       properties:
         read_only:
           type: boolean
           description: When true, the node rejects `sendRawTransaction` submissions (both `eth_` and `pod_`).
+        paused:
+          type: boolean
+          description: When true, the node originates no transaction votes or solutions and drops other validators' votes, so it stops finalizing and its reads go stale without an error. Submissions are rejected.
 
     ValidatorVoteKind:
       type: object
@@ -4623,44 +5184,6 @@ components:
         tx_hash:
           $ref: '#/components/schemas/Bytes32'
           description: Present only when `kind` is `tx`.
-
-    ValidatorNonceVote:
-      type: object
-      description: A single validator's vote at one pending nonce.
-      required: [nonce, vote]
-      properties:
-        nonce:
-          type: integer
-          format: int64
-        vote:
-          $ref: '#/components/schemas/ValidatorVoteKind'
-
-    ValidatorAccountStatusResponse:
-      type: object
-      description: How one validator has voted for one account across its pending nonces, as seen by this node.
-      required: [validator_index, validator_address, account, account_next_finalized_nonce, account_expected_nonce, quorum, pending_nonces]
-      properties:
-        validator_index:
-          type: integer
-        validator_address:
-          $ref: '#/components/schemas/Address'
-        account:
-          $ref: '#/components/schemas/Address'
-        account_next_finalized_nonce:
-          type: integer
-          format: int64
-          description: This node's `next_finalized_nonce` for the account (votes at lower nonces are already gone).
-        account_expected_nonce:
-          type: integer
-          format: int64
-          description: This node's `expected_nonce` for the account.
-        quorum:
-          type: integer
-          description: Votes required for a certificate (n − f).
-        pending_nonces:
-          type: array
-          items: { $ref: '#/components/schemas/ValidatorNonceVote' }
-          description: One entry per pending nonce in `[next_finalized_nonce, min(expected_nonce, next_finalized_nonce + 256))`, so at most 256; when more are pending the newest are omitted.
 
     FinalizedTxStatus:
       type: object
@@ -4809,7 +5332,7 @@ components:
     AccountDiagnosticsResponse:
       type: object
       description: Full diagnostic snapshot of a single account across all committee validators, returned by `pod_getAccountDiagnostics`.
-      required: [account, next_finalized_nonce, expected_nonce, last_finalized_tx, is_locked, quorum, validators, has_clob_order_pending_solution, equivocating]
+      required: [account, next_finalized_nonce, expected_nonce, last_finalized_tx, is_locked, quorum, validators, needs_recovery, recovery_target, has_clob_order_pending_solution, equivocating]
       properties:
         account:
           $ref: '#/components/schemas/Address'
@@ -4819,24 +5342,33 @@ components:
         expected_nonce:
           type: integer
           format: int64
+          description: Always equal to `next_finalized_nonce`.
         last_finalized_tx:
           $ref: '#/components/schemas/Bytes32'
+          description: Always the zero hash.
         is_locked:
           type: boolean
-          description: True when the account is locked (a tx is pending decision).
+          description: Always false.
         quorum:
           type: integer
           description: Votes required for a certificate (n − f).
         validators:
           type: array
           items: { $ref: '#/components/schemas/ValidatorDiagnostics' }
-          description: Per-validator vote state.
+          description: Always empty.
+        needs_recovery:
+          type: boolean
+          description: Always false.
+        recovery_target:
+          type: object
+          nullable: true
+          description: Always null.
         has_clob_order_pending_solution:
           type: boolean
-          description: True if this account has at least one order in the CLOB's pending-solution window.
+          description: Always false.
         equivocating:
           type: boolean
-          description: True if two competing tx hashes at the same nonce both reached the certificate threshold (n − 3f).
+          description: Always false.
 
     MarketDynamicEntry:
       type: object
