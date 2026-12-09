@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { WireMarketStatic, WirePositionsSnapshot } from "../types/wire.js";
-import { decodeMarketStatic, decodePositions } from "./decode.js";
+import type { WireMarketDynamics, WireMarketStatic, WirePositionsSnapshot } from "../types/wire.js";
+import { decodeMarketDynamics, decodeMarketStatic, decodePositions } from "./decode.js";
 
 /** Verbatim from `GET https://staging-rpc.podtestnet.dev/v1/clob/markets`. */
 const NVDA_PERP: WireMarketStatic = {
@@ -55,6 +55,26 @@ describe("fee rates", () => {
     // decodeMarketStatic maps the entire markets list; one bad field must not empty it.
     expect(fees("", "").makerFee).toBe(0n);
     expect(() => fees(undefined as unknown as string, "0")).not.toThrow();
+  });
+});
+
+describe("decodeMarketDynamics", () => {
+  const stats = (extra: Partial<WireMarketDynamics>): WireMarketDynamics => ({
+    orderbook_id: "0x0000000000000000000000000000000000000000000000000000000000000001",
+    last_clearing_price: "133220000000000000000", volume_24h: "0", high_24h: "0", low_24h: "0", price_change_24h: 0,
+    ...extra,
+  });
+
+  it("decodes the top of book and the mid", () => {
+    const m = decodeMarketDynamics(stats({ best_bid: "133610000000000000000", best_ask: "133880000000000000000", mid: "133745000000000000000" }));
+    expect(m).toMatchObject({ bestBid: 133_610_000_000_000_000_000n, bestAsk: 133_880_000_000_000_000_000n, mid: 133_745_000_000_000_000_000n });
+  });
+
+  it("leaves them undefined where the node omits them (an empty side, an older node)", () => {
+    const m = decodeMarketDynamics(stats({ best_bid: "99500000000000000000" }));
+    expect(m.bestBid).toBe(99_500_000_000_000_000_000n);
+    expect(m.bestAsk).toBeUndefined();
+    expect(m.mid).toBeUndefined();
   });
 });
 

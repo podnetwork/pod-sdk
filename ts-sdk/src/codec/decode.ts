@@ -63,6 +63,9 @@ export function decodeMarketDynamics(w: WireMarketDynamics): Partial<Market> & {
     fundingSettlingIndex: decOpt(w.funding_settling_index),
     fundingLastUpdatedMs: usToMsOpt(w.funding_last_updated_us),
     openInterest: decOpt(w.open_interest),
+    bestBid: decOpt(w.best_bid),
+    bestAsk: decOpt(w.best_ask),
+    mid: decOpt(w.mid),
   };
 }
 
