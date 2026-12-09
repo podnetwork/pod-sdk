@@ -214,6 +214,11 @@ export interface Market {
   high24h?: bigint;
   low24h?: bigint;
   priceChange24hBps?: number;
+  /** Top of book, without an orderbook subscription; undefined while that side is empty. */
+  bestBid?: bigint;
+  bestAsk?: bigint;
+  /** (bestBid + bestAsk) / 2, rounded down; undefined unless both sides have orders. */
+  mid?: bigint;
   // --- perpetual-only dynamics ---
   oraclePrice?: bigint;
   markPrice?: bigint;

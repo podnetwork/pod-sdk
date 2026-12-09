@@ -53,6 +53,11 @@ export interface WireMarketDynamics {
   funding_settling_index?: WireDecimal | null;
   funding_last_updated_us?: number | null;
   open_interest?: WireDecimal | null;
+  /** Omitted while that side of the book is empty, and on older nodes. */
+  best_bid?: WireDecimal | null;
+  best_ask?: WireDecimal | null;
+  /** `(best_bid + best_ask) / 2`, rounded down; omitted unless both sides are present. */
+  mid?: WireDecimal | null;
 }
 
 /** pod_markets push uses `orderbook` instead of `orderbook_id`. */
