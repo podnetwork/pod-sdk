@@ -3274,6 +3274,12 @@ components:
         quote_volume:
           $ref: '#/components/schemas/HexUint256'
           description: Quote (USD) notional traded during this candle period, `Σ(base × clearing price)` over its ticks (1e18)
+        oracle_price:
+          $ref: '#/components/schemas/HexUint256'
+          description: Perp only — oracle price of the newest tick in the candle (1e18). Sent only when the query sets `include_oracle`; omitted for spot and for a candle with no tick.
+        mark_price:
+          $ref: '#/components/schemas/HexUint256'
+          description: Perp only — mark price of the newest tick in the candle (1e18). Sent only when the query sets `include_oracle`; omitted for spot and for a candle with no tick.
 
     Market:
       type: object
@@ -3681,6 +3687,10 @@ components:
         limit: 
           type: integer
           description: Maximum number of candles to return. Defaults to 500; a value above 500 is rejected.
+        include_oracle:
+          type: boolean
+          default: false
+          description: When true, perp candles carry `oracle_price` and `mark_price`.
 
     OrdersQuery:
       type: object
