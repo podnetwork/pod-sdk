@@ -71,7 +71,7 @@ Market lists may change as we expand testnet coverage. To stay current, fetch th
 
 {% tab title="Mainnet" %}
 {% hint style="info" %}
-**Mainnet is not live yet.** Market configurations will be published here once mainnet launches.
+**Mainnet is live** (chain ID `1293`). Fetch the current market list and each market's parameters from [`GET https://brahma.pod.network/v1/clob/markets`](https://docs.v2.pod.network/guides-references/references/rest). Market IDs differ from testnet.
 {% endhint %}
 {% endtab %}
 {% endtabs %}

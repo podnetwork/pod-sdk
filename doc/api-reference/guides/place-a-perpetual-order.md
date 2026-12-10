@@ -6,6 +6,10 @@ Perpetual markets are quoted in **USD** and use cross-margin: a single USD balan
 
 See the [Orderbook precompile reference](../applications-precompiles/orderbook.md) for the timestamp unit, deadline-alignment, and TTL rules that apply to every call below.
 
+{% hint style="info" %}
+The examples below use **mainnet** (`https://brahma.pod.network`, chain ID `1293`), so these orders use real funds. To try the flow on testnet first, use `https://staging-rpc.podtestnet.dev` and the testnet market ID. Market IDs differ between networks, so look them up in [Market Configurations](../market-configurations.md).
+{% endhint %}
+
 Submit a limit order for the perp market (e.g. NVDA-USD). The account needs a USD balance to cover the margin the market computes.
 
 {% tabs %}
@@ -13,7 +17,7 @@ Submit a limit order for the perp market (e.g. NVDA-USD). The account needs a US
 ```typescript
 import { ethers } from "ethers";
 
-const provider = new ethers.JsonRpcProvider("https://staging-rpc.podtestnet.dev");
+const provider = new ethers.JsonRpcProvider("https://brahma.pod.network");
 const wallet = new ethers.Wallet(PRIVATE_KEY, provider);
 
 const ORDERBOOK = "0x50d0000000000000000000000000000000000002";
@@ -30,10 +34,10 @@ const orderbook = new ethers.Contract(ORDERBOOK, abi, wallet);
 
 // USD is Pod's native token — use the canonical native-token sentinel address
 const USD = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
-const nvdaPerpId = "0x0000000000000000000000000000000000000000000000000000000000000007"; // NVDA-USD perp (max 20x)
+const nvdaPerpId = "0x0000000000000000000000000000000000000000000000000000000000000001"; // NVDA-USD perp on mainnet (max 5x)
 
 // Deadlines must be an exact multiple of the market's auction interval
-// (500 ms on every testnet market) or validators reject the intent.
+// (500 ms on every market) or validators reject the intent.
 const AUCTION_INTERVAL = 500_000n; // microseconds
 const deadlineAfter = (lagUs: bigint): bigint =>
   ((BigInt(Date.now()) * 1000n + lagUs + AUCTION_INTERVAL - 1n) / AUCTION_INTERVAL) * AUCTION_INTERVAL;
@@ -80,7 +84,7 @@ const POST_ONLY: u8 = 0x04;
 let signer: PrivateKeySigner = PRIVATE_KEY.parse()?;
 let provider = ProviderBuilder::new()
     .wallet(signer.clone())
-    .on_http("https://staging-rpc.podtestnet.dev".parse()?);
+    .on_http("https://brahma.pod.network".parse()?);
 
 let orderbook = Orderbook::new(
     "0x50d0000000000000000000000000000000000002".parse()?,
@@ -89,11 +93,11 @@ let orderbook = Orderbook::new(
 
 // USD is Pod's native token — use the canonical native-token sentinel address
 let pusd: Address = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE".parse()?;
-let nvda_perp_id = FixedBytes::left_padding_from(&[7]); // NVDA-USD perp (max 20x)
+let nvda_perp_id = FixedBytes::left_padding_from(&[1]); // NVDA-USD perp on mainnet (max 5x)
 let one_e18 = U256::from(10).pow(U256::from(18));
 
 // Deadlines must be an exact multiple of the market's auction interval
-// (500 ms on every testnet market) or validators reject the intent.
+// (500 ms on every market) or validators reject the intent.
 const AUCTION_INTERVAL_US: u128 = 500_000;
 let now_us = std::time::SystemTime::now()
     .duration_since(std::time::UNIX_EPOCH)?
