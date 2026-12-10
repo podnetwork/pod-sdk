@@ -1357,6 +1357,8 @@ components:
         quote_volume:
           $ref: '#/components/schemas/HexUint256'
           description: Quote notional traded in the bucket.
+        oracle_price: { type: string, description: 'Perp only. Oracle price of the newest tick in the bucket. Omitted for spot and for a bucket with no tick.' }
+        mark_price: { type: string, description: 'Perp only. Mark price of the newest tick in the bucket. Omitted for spot and for a bucket with no tick.' }
 
     OrderbookSnapshot:
       type: object

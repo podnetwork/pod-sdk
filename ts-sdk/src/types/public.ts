@@ -243,6 +243,7 @@ export interface Bar {
   volume: bigint; // base volume
   quoteVolume: bigint; // quote (USD) notional
   oraclePrice?: bigint; // REST only; absent for spot and perp buckets with no oracle price
+  markPrice?: bigint; // REST only; absent for spot and perp buckets with no mark price
 }
 
 export interface OrderbookLevel {

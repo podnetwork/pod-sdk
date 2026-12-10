@@ -149,9 +149,10 @@ describe("PodRestClient minimum timestamp", () => {
 });
 
 describe("PodRestClient.candles", () => {
-  const bar = (timestamp: number, oracle?: string) => ({
+  const bar = (timestamp: number, oracle?: string, mark?: string) => ({
     timestamp, open: "0x64", close: "0x6e", high: "0x6e", low: "0x64",
     volume: "0x1", quote_volume: "0x1", ...(oracle ? { oracle_price: oracle } : {}),
+    ...(mark ? { mark_price: mark } : {}),
   });
   const served = (body: unknown) => {
     let url = "";
@@ -165,17 +166,18 @@ describe("PodRestClient.candles", () => {
     return { rest, query: () => new URL(url).searchParams };
   };
 
-  it("asks for version 2 and decodes the oracle price per bar", async () => {
+  it("asks for version 2 and decodes the oracle and mark price per bar", async () => {
     const { rest, query } = served({
-      candles: [bar(60_000_000, "0x6f"), bar(0)],
+      candles: [bar(60_000_000, "0x6f", "0x70"), bar(0)],
       resolution: "1m",
       range: { from_us: 0, to_us: 60_000_000 },
       solution_now_us: 120_000_000,
     });
     const page = await rest.candles("0x01" as never, { resolution: "1m" as never });
     // Browsers keep closed windows for a year; version 2 skips copies cached
-    // before nodes sent oracle_price.
+    // before nodes sent oracle_price and mark_price.
     expect(query().get("version")).toBe("2");
     expect(page.bars.map((b) => b.oraclePrice)).toEqual([undefined, 0x6fn]);
+    expect(page.bars.map((b) => b.markPrice)).toEqual([undefined, 0x70n]);
   });
 });

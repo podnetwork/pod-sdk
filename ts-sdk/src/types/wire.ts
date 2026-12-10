@@ -80,6 +80,7 @@ export interface WireCandle {
   volume: WireDecimal;
   quote_volume: WireDecimal;
   oracle_price?: WireDecimal | null; // perp only
+  mark_price?: WireDecimal | null; // perp only
 }
 
 /** GET /clob/candles envelope: candles + continuation metadata. */
