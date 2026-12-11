@@ -4,6 +4,8 @@ info:
   version: 1.0.0
 
 servers:
+  - url: https://brahma.pod.network/
+    description: Pod mainnet
   - url: https://staging-rpc.podtestnet.dev/
     description: Pod testnet
 

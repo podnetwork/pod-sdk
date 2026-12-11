@@ -11,6 +11,8 @@ info:
     length, unknown enum value, non-numeric integer) is a `400`.
 
 servers:
+  - url: https://brahma.pod.network/v1
+    description: Pod mainnet
   - url: https://staging-rpc.podtestnet.dev/v1
     description: Pod testnet
 
@@ -97,23 +99,23 @@ paths:
               example:
                 - status: active
                   id: "0x0000000000000000000000000000000000000000000000000000000000000001"
-                  name: BTC/USD
-                  base_token_address: "0x0000000000000000000000000000000000000b7c"
+                  name: NVDA/USD
+                  base_token_address: "0x0000000000000000000000000000000000000001"
                   quote_token_address: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-                  base_token_symbol: BTC
+                  base_token_symbol: NVDA
                   quote_token_symbol: USD
-                  base_token_name: Bitcoin
-                  quote_token_name: US Dollar
+                  base_token_name: Nvidia Perpetual
+                  quote_token_name: USD
                   market_type: perp
-                  auction_interval_us: 100000
-                  maker_fee: "0.000150"
-                  taker_fee: "0.000450"
-                  tick_precision: "1000000000000000000"
-                  lot_size: "1000000000000000"
-                  min_notional: "0"
-                  max_leverage: 20
-                  initial_margin: "50000000000000000"
-                  funding_window_us: 3600000000
+                  auction_interval_us: 500000
+                  maker_fee: "0.000000"
+                  taker_fee: "0.000000"
+                  tick_precision: "10000000000000000"
+                  lot_size: "1000000000000"
+                  min_notional: "5000000000000000000"
+                  max_leverage: 5
+                  initial_margin: "200000000000000000"
+                  funding_window_us: 28800000000
 
   /clob/markets/stats:
     get:
@@ -825,14 +827,14 @@ paths:
               schema: { $ref: '#/components/schemas/BridgeConfig' }
               example:
                 claim_chain_id: 42161
-                source_contract: "0x5555555555555555555555555555555555555555"
-                version: 1
+                source_contract: "0xb77e6fb078918f255fc71e8b11a798124b7f0fa0"
+                version: 2
                 tokens:
-                  - pod_token: "0x2222222222222222222222222222222222222222"
-                    l1_token: "0x3333333333333333333333333333333333333333"
+                  - pod_token: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                    l1_token: "0xaf88d065e77c8cc2239327c5edb3a432268e5831"
                     decimals: 6
-                    min: "0x64"
-                    max: "0x3b9aca00"
+                    min: "0x4c4b40"
+                    max: "0x2540be400"
 
   /bridge/withdrawals:
     get:
@@ -893,7 +895,10 @@ paths:
 
   /v2/bridge/withdrawals:
     servers:
+      - url: https://brahma.pod.network
+        description: Pod mainnet
       - url: https://staging-rpc.podtestnet.dev
+        description: Pod testnet
     get:
       tags: [Bridge]
       summary: List Withdrawals (v2)
@@ -936,7 +941,10 @@ paths:
 
   /v2/bridge/withdrawals/{account}:
     servers:
+      - url: https://brahma.pod.network
+        description: Pod mainnet
       - url: https://staging-rpc.podtestnet.dev
+        description: Pod testnet
     get:
       tags: [Bridge]
       summary: List Account Withdrawals (v2)

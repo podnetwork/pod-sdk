@@ -23,7 +23,7 @@ Query an account's token balance in the orderbook contract using `eth_call`.
 ```javascript
 import { ethers } from "ethers";
 
-const provider = new ethers.JsonRpcProvider("https://staging-rpc.podtestnet.dev");
+const provider = new ethers.JsonRpcProvider("https://brahma.pod.network");
 
 const ORDERBOOK = "0x50d0000000000000000000000000000000000002";
 const abi = ["function balanceOf(address token, address account) view returns (uint256)"];
@@ -40,7 +40,7 @@ console.log("Balance:", balance.toString());
 ```python
 from web3 import Web3
 
-w3 = Web3(Web3.HTTPProvider("https://staging-rpc.podtestnet.dev"))
+w3 = Web3(Web3.HTTPProvider("https://brahma.pod.network"))
 
 ORDERBOOK = "0x50d0000000000000000000000000000000000002"
 abi = [{"inputs": [{"name": "token", "type": "address"},
@@ -72,7 +72,7 @@ sol! {
 #[tokio::main]
 async fn main() -> eyre::Result<()> {
     let provider = ProviderBuilder::new()
-        .on_http("https://staging-rpc.podtestnet.dev".parse()?);
+        .on_http("https://brahma.pod.network".parse()?);
 
     let orderbook = Orderbook::new(
         "0x50d0000000000000000000000000000000000002".parse()?,
@@ -99,7 +99,7 @@ Send a signed transaction to place a buy order on the orderbook via `eth_sendRaw
 ```javascript
 import { ethers } from "ethers";
 
-const provider = new ethers.JsonRpcProvider("https://staging-rpc.podtestnet.dev");
+const provider = new ethers.JsonRpcProvider("https://brahma.pod.network");
 const signer = new ethers.Wallet(process.env.PRIVATE_KEY, provider);
 
 const ORDERBOOK = "0x50d0000000000000000000000000000000000002";
@@ -112,12 +112,12 @@ const abi = [
 ];
 const orderbook = new ethers.Contract(ORDERBOOK, abi, signer);
 
-const orderbookId = "0x0000000000000000000000000000000000000000000000000000000000000001"; // NVDAx-USD spot
+const orderbookId = "0x0000000000000000000000000000000000000000000000000000000000000001"; // NVDA-USD perp on mainnet
 const size = ethers.parseEther("1");            // buy 1 unit
 const price = ethers.parseEther("5000");        // limit price
 const orderType = 0;                            // 0 = Limit, 1 = Market
 // Deadline: next auction tick ~10s out — must be a multiple of the market's
-// auction interval (500 ms on testnet) or validators reject the order.
+// auction interval (500 ms on mainnet) or validators reject the order.
 const AUCTION_INTERVAL = 500_000n;              // microseconds
 const deadline = ((BigInt(Date.now()) * 1000n + 10_000_000n + AUCTION_INTERVAL - 1n)
   / AUCTION_INTERVAL) * AUCTION_INTERVAL;
@@ -136,7 +136,7 @@ console.log("Order tx:", tx.hash);
 from web3 import Web3
 import time, os
 
-w3 = Web3(Web3.HTTPProvider("https://staging-rpc.podtestnet.dev"))
+w3 = Web3(Web3.HTTPProvider("https://brahma.pod.network"))
 account = w3.eth.account.from_key(os.environ["PRIVATE_KEY"])
 
 ORDERBOOK = "0x50d0000000000000000000000000000000000002"
@@ -154,7 +154,7 @@ abi = [{"inputs": [
 orderbook = w3.eth.contract(address=ORDERBOOK, abi=abi)
 
 # Deadline: next auction tick ~10s out — must be a multiple of the market's
-# auction interval (500 ms on testnet) or validators reject the order.
+# auction interval (500 ms on mainnet) or validators reject the order.
 AUCTION_INTERVAL = 500_000  # microseconds
 now_us = int(time.time() * 1_000_000)
 deadline = (now_us + 10_000_000 + AUCTION_INTERVAL - 1) // AUCTION_INTERVAL * AUCTION_INTERVAL
@@ -207,7 +207,7 @@ async fn main() -> eyre::Result<()> {
 
     let provider = ProviderBuilder::new()
         .wallet(wallet)
-        .on_http("https://staging-rpc.podtestnet.dev".parse()?);
+        .on_http("https://brahma.pod.network".parse()?);
 
     let orderbook = Orderbook::new(
         "0x50d0000000000000000000000000000000000002".parse()?,
@@ -215,7 +215,7 @@ async fn main() -> eyre::Result<()> {
     );
 
     // Deadline: next auction tick ~10s out — must be a multiple of the market's
-    // auction interval (500 ms on testnet) or validators reject the order.
+    // auction interval (500 ms on mainnet) or validators reject the order.
     const AUCTION_INTERVAL_US: u128 = 500_000;
     let now_us = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?

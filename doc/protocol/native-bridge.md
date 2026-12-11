@@ -7,6 +7,10 @@ Pod has a native bridge for moving ERC20 tokens between Ethereum and Pod. The br
 - **Ethereum bridge contract** - holds deposited tokens on Ethereum. Users deposit here to bridge into Pod, and claim here when bridging out.
 - **Pod bridge precompile** - at `0x50d0000000000000000000000000000000000001` on Pod. Users call `withdraw` here to send a balance to Ethereum; the same precompile is where validators apply the deposits they observe on Ethereum.
 
+{% hint style="info" %}
+**Mainnet:** the bridged chain is **Arbitrum One** (chain ID `42161`), and the bridge contract is at [`0xB77E6fB078918f255FC71E8b11A798124b7f0Fa0`](https://arbiscan.io/address/0xB77E6fB078918f255FC71E8b11A798124b7f0Fa0). The only bridged token is USDC (`0xaf88d065e77c8cC2239327C5EDb3A432268e5831` on Arbitrum One), credited as the native USD token on Pod. `GET /v1/bridge/config` on any full node serves the same values.
+{% endhint %}
+
 ## Ethereum → Pod
 
 Tokens are deposited to the Ethereum bridge contract and locked. Pod validators run Ethereum full nodes, observe finalized deposits, and automatically credit the recipient's **balance** on Pod, ready to trade with. Nothing is credited anywhere else, and the user sends no transaction on Pod at all: the bridge relayer submits the deposits and every validator re-checks each entry against its own view of the finalized Ethereum event before attesting.

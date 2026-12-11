@@ -4,15 +4,15 @@ This guide walks through moving tokens off Pod: `withdraw` on the bridge precomp
 
 ## Before you start
 
-Read `GET /v1/bridge/config` on any full node. It names the bridged chain, the contract the claim is submitted to, and the per-token rules — there is no `chainId` parameter to pass, and this list is the only source of the Pod-token → bridged-chain-token mapping:
+Read `GET /v1/bridge/config` on any full node (the mainnet response is shown below). It names the bridged chain, the contract the claim is submitted to, and the per-token rules — there is no `chainId` parameter to pass, and this list is the only source of the Pod-token → bridged-chain-token mapping:
 
 ```json
 {
   "claim_chain_id": 42161,
-  "source_contract": "0x…",
-  "version": 1,
+  "source_contract": "0xb77e6fb078918f255fc71e8b11a798124b7f0fa0",
+  "version": 2,
   "tokens": [
-    { "pod_token": "0x…", "l1_token": "0x…", "decimals": 6, "min": "0xf4240", "max": "0x…" }
+    { "pod_token": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "l1_token": "0xaf88d065e77c8cc2239327c5edb3a432268e5831", "decimals": 6, "min": "0x4c4b40", "max": "0x2540be400" }
   ]
 }
 ```
@@ -42,13 +42,13 @@ The bridge relayer performs step 3 for you. The call is permissionless, so submi
 ```typescript
 import { ethers } from "ethers";
 
-const podProvider = new ethers.JsonRpcProvider("https://staging-rpc.podtestnet.dev");
+const podProvider = new ethers.JsonRpcProvider("https://brahma.pod.network");
 const claimProvider = new ethers.JsonRpcProvider(CLAIM_CHAIN_RPC); // the chain /v1/bridge/config names
 const podWallet = new ethers.Wallet(PRIVATE_KEY, podProvider);
 const claimWallet = new ethers.Wallet(PRIVATE_KEY, claimProvider);
 
 const POD_BRIDGE = "0x50d0000000000000000000000000000000000001";
-const POD_RPC_REST = "https://staging-rpc.podtestnet.dev/v1";
+const POD_RPC_REST = "https://brahma.pod.network/v1";
 const POD_TOKEN = "POD_TOKEN_ADDRESS"; // 0xEeee…EEeE for the native token
 
 // From GET /v1/bridge/config — the bridged chain, its bridge contract, and the
@@ -63,7 +63,7 @@ const granularity = 10n ** BigInt(18 - token.decimals);
 if (amount % granularity !== 0n) throw new Error("amount is not a whole number of bridged-chain units");
 
 // Deadlines must be an exact multiple of the auction interval
-// (500 ms on every testnet market) or validators reject the intent.
+// (500 ms on every mainnet market) or validators reject the intent.
 const AUCTION_INTERVAL = 500_000n; // microseconds
 const deadlineAfter = (lagUs: bigint): bigint =>
   ((BigInt(Date.now()) * 1000n + lagUs + AUCTION_INTERVAL - 1n) / AUCTION_INTERVAL) * AUCTION_INTERVAL;
@@ -142,7 +142,7 @@ let signer: PrivateKeySigner = PRIVATE_KEY.parse()?;
 
 let pod_provider = ProviderBuilder::new()
     .wallet(signer.clone())
-    .on_http("https://staging-rpc.podtestnet.dev".parse()?);
+    .on_http("https://brahma.pod.network".parse()?);
 
 let claim_provider = ProviderBuilder::new()
     .wallet(signer.clone())
@@ -157,7 +157,7 @@ let granularity = U256::from(10u64).pow(U256::from(18 - claim_decimals));
 assert!(amount % granularity == U256::ZERO, "not a whole number of bridged-chain units");
 
 // Deadlines must be an exact multiple of the auction interval
-// (500 ms on every testnet market) or validators reject the intent.
+// (500 ms on every mainnet market) or validators reject the intent.
 const AUCTION_INTERVAL_US: u128 = 500_000;
 let now_us = std::time::SystemTime::now()
     .duration_since(std::time::UNIX_EPOCH)?

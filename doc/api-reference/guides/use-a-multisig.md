@@ -29,7 +29,7 @@ The address is a CREATE2 address. Thus you can calculate it before the multisig 
 ```typescript
 import { ethers } from "ethers";
 
-const RPC = "https://staging-rpc.podtestnet.dev";
+const RPC = "https://brahma.pod.network";
 const provider = new ethers.JsonRpcProvider(RPC);
 const sender = new ethers.Wallet(SENDER_PRIVATE_KEY, provider);
 const members = [MEMBER_1_PRIVATE_KEY, MEMBER_2_PRIVATE_KEY, MEMBER_3_PRIVATE_KEY].map((key) => new ethers.Wallet(key));
@@ -107,7 +107,7 @@ sol! {
     }
 }
 
-const RPC: &str = "https://staging-rpc.podtestnet.dev";
+const RPC: &str = "https://brahma.pod.network";
 const MULTISIG: Address = address!("0x50d0000000000000000000000000000000000004");
 const ORDERBOOK: Address = address!("0x50d0000000000000000000000000000000000002");
 const BRIDGE: Address = address!("0x50d0000000000000000000000000000000000001");
