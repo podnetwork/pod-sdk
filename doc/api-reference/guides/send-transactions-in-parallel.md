@@ -39,9 +39,9 @@ The example sends a list of calls as fast as the window allows, waits for receip
 ```typescript
 import { ethers } from "ethers";
 
-const RPC = "https://rpc.podtestnet.dev";
+const RPC = "https://brahma.pod.network";
 const REST = `${RPC}/v1`;
-const WS = "wss://rpc.podtestnet.dev";
+const WS = "wss://brahma.pod.network";
 const WINDOW = 128n;
 const GAP_AFTER_MS = 10_000;
 

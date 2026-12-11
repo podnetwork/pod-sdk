@@ -1,6 +1,6 @@
 # Bridge to Pod
 
-This guide walks through bridging ERC20 tokens from Ethereum to Pod. For background on how the bridge works, see [Native Bridge](https://docs.v2.pod.network/documentation/native-bridge).
+This guide walks through bridging ERC20 tokens from Ethereum to Pod. On mainnet the bridged chain is **Arbitrum One**: the bridge contract is `0xB77E6fB078918f255FC71E8b11A798124b7f0Fa0` and the only bridged token is USDC (`0xaf88d065e77c8cC2239327C5EDb3A432268e5831`). For background on how the bridge works, see [Native Bridge](https://docs.v2.pod.network/documentation/native-bridge).
 
 {% hint style="info" %}
 **Bridging in is how you fund a Pod account, and it is a single step.** The deposit is credited straight to the recipient's balance — available for trading. The Orderbook precompile has no `deposit`.
@@ -24,11 +24,11 @@ Deposit tokens on Ethereum; the full amount is credited to the recipient's balan
 ```typescript
 import { ethers } from "ethers";
 
-const provider = new ethers.JsonRpcProvider("https://eth.llamarpc.com");
+const provider = new ethers.JsonRpcProvider("https://arb1.arbitrum.io/rpc");
 const wallet = new ethers.Wallet(PRIVATE_KEY, provider);
 
-const BRIDGE = "ETHEREUM_BRIDGE_ADDRESS";
-const TOKEN = "TOKEN_ADDRESS"; // use 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE for native token
+const BRIDGE = "0xB77E6fB078918f255FC71E8b11A798124b7f0Fa0"; // mainnet bridge contract on Arbitrum One
+const TOKEN = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831"; // USDC on Arbitrum One
 const amount = ethers.parseUnits("100", 6);
 const podRecipient = wallet.address;
 
@@ -72,10 +72,10 @@ sol! {
 let signer: PrivateKeySigner = PRIVATE_KEY.parse()?;
 let provider = ProviderBuilder::new()
     .wallet(signer.clone())
-    .on_http("https://eth.llamarpc.com".parse()?);
+    .on_http("https://arb1.arbitrum.io/rpc".parse()?);
 
-let bridge_address = "ETHEREUM_BRIDGE_ADDRESS".parse()?;
-let token_address = "TOKEN_ADDRESS".parse()?; // use 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE for native token
+let bridge_address = "0xB77E6fB078918f255FC71E8b11A798124b7f0Fa0".parse()?; // mainnet bridge contract on Arbitrum One
+let token_address = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831".parse()?; // USDC on Arbitrum One
 let amount = U256::from(100_000_000u64); // e.g. 100 USDC
 let pod_recipient = signer.address();
 

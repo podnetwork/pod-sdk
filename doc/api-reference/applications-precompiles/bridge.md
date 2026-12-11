@@ -15,15 +15,15 @@ For how the bridge works end-to-end, see [Native Bridge](../../protocol/native-b
 
 ## Reading the bridge configuration
 
-`withdraw` takes **no `chainId`**: exactly one chain is claimable, so there is nothing to name wrongly. That chain, the contract the claim is submitted to, and the per-token rules all come from `GET /v1/bridge/config` on any full node:
+`withdraw` takes **no `chainId`**: exactly one chain is claimable, so there is nothing to name wrongly. That chain, the contract the claim is submitted to, and the per-token rules all come from `GET /v1/bridge/config` on any full node (the mainnet response is shown below):
 
 ```json
 {
   "claim_chain_id": 42161,
-  "source_contract": "0x…",
-  "version": 1,
+  "source_contract": "0xb77e6fb078918f255fc71e8b11a798124b7f0fa0",
+  "version": 2,
   "tokens": [
-    { "pod_token": "0x…", "l1_token": "0x…", "decimals": 6, "min": "0xf4240", "max": "0x…" }
+    { "pod_token": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "l1_token": "0xaf88d065e77c8cc2239327c5edb3a432268e5831", "decimals": 6, "min": "0x4c4b40", "max": "0x2540be400" }
   ]
 }
 ```

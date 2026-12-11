@@ -16,7 +16,7 @@ The example authorizes a fresh delegate key for one week, then has the delegate 
 ```typescript
 import { ethers } from "ethers";
 
-const provider = new ethers.JsonRpcProvider("https://staging-rpc.podtestnet.dev");
+const provider = new ethers.JsonRpcProvider("https://brahma.pod.network");
 const master = new ethers.Wallet(MASTER_PRIVATE_KEY);
 const delegate = new ethers.Wallet(DELEGATE_PRIVATE_KEY, provider); // fresh app-generated key
 const { chainId } = await provider.getNetwork();
@@ -44,7 +44,7 @@ const abi = [
 ];
 const orderbook = new ethers.Contract(ORDERBOOK, abi, delegate);
 
-const nvdaPerpId = "0x0000000000000000000000000000000000000000000000000000000000000007"; // NVDA-USD perp
+const nvdaPerpId = "0x0000000000000000000000000000000000000000000000000000000000000001"; // NVDA-USD perp on mainnet
 // Aligned to the market's auction interval (500 ms) — see Notes below.
 const AUCTION_INTERVAL = 500_000n;
 const deadline = ((now + 10_000_000n + AUCTION_INTERVAL - 1n) / AUCTION_INTERVAL)
@@ -94,7 +94,7 @@ let delegate: PrivateKeySigner = DELEGATE_PRIVATE_KEY.parse()?; // fresh app-gen
 
 let provider = ProviderBuilder::new()
     .wallet(delegate.clone())
-    .on_http("https://staging-rpc.podtestnet.dev".parse()?);
+    .on_http("https://brahma.pod.network".parse()?);
 let chain_id = provider.get_chain_id().await?;
 
 let now_us = std::time::SystemTime::now()
@@ -117,7 +117,7 @@ let orderbook = Orderbook::new(
     &provider,
 );
 
-let nvda_perp_id = FixedBytes::left_padding_from(&[7]); // NVDA-USD perp
+let nvda_perp_id = FixedBytes::left_padding_from(&[1]); // NVDA-USD perp on mainnet
 let one_e18 = U256::from(10).pow(U256::from(18));
 // Aligned to the market's auction interval (500 ms) — see Notes below.
 const AUCTION_INTERVAL_US: u128 = 500_000;

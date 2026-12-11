@@ -5,33 +5,22 @@ Pod provides an Ethereum-like interface, so developers can use existing toolchai
 ```javascript
 import { ethers } from "ethers";
 
-const provider = new ethers.JsonRpcProvider("https://staging-rpc.podtestnet.dev");
+const provider = new ethers.JsonRpcProvider("https://brahma.pod.network");
 const balance = await provider.getBalance("0xYourAddress");
 ```
 
 {% cards %}
-{% card title="Fund your wallet" href="https://staging-app.podtestnet.dev" %}
-Get testnet tokens with the Mint button in the app
+{% card title="Fund your wallet" href="guides/bridge-to-pod.md" %}
+Bridge USDC from Arbitrum One to Pod
 {% endcard %}
-{% card title="Explorer" href="https://staging-app.podtestnet.dev" %}
-View transactions in the app
+{% card title="Explorer" href="https://app.exotic.xyz/explorer" %}
+View transactions in the explorer
 {% endcard %}
 {% endcards %}
 
 ## Network Configuration
 
 {% tabs %}
-{% tab title="Testnet" %}
-| Property        | Value                                                        |
-| --------------- | ------------------------------------------------------------ |
-| Name            | `pod`                                                        |
-| RPC             | `https://staging-rpc.podtestnet.dev`                         |
-| Chain ID        | `129302`                                                     |
-| Explorer        | `https://staging-app.podtestnet.dev`                         |
-| Currency Symbol | `USD`                                                        |
-| EVM Version     | `Prague` (Ethereum block 22,431,084, Released May 7th, 2025) |
-{% endtab %}
-
 {% tab title="Mainnet" %}
 | Property        | Value                                                        |
 | --------------- | ------------------------------------------------------------ |
@@ -40,6 +29,17 @@ View transactions in the app
 | WebSocket       | `wss://brahma.pod.network`                                   |
 | Chain ID        | `1293`                                                       |
 | Explorer        | `https://app.exotic.xyz/explorer`                            |
+| Currency Symbol | `USD`                                                        |
+| EVM Version     | `Prague` (Ethereum block 22,431,084, Released May 7th, 2025) |
+{% endtab %}
+
+{% tab title="Testnet" %}
+| Property        | Value                                                        |
+| --------------- | ------------------------------------------------------------ |
+| Name            | `pod`                                                        |
+| RPC             | `https://staging-rpc.podtestnet.dev`                         |
+| Chain ID        | `129302`                                                     |
+| Explorer        | `https://staging-app.podtestnet.dev`                         |
 | Currency Symbol | `USD`                                                        |
 | EVM Version     | `Prague` (Ethereum block 22,431,084, Released May 7th, 2025) |
 {% endtab %}

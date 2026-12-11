@@ -20,7 +20,7 @@ A stop fires once the mark is already past its trigger, so a limit at the trigge
 ```typescript
 import { ethers } from "ethers";
 
-const provider = new ethers.JsonRpcProvider("https://staging-rpc.podtestnet.dev");
+const provider = new ethers.JsonRpcProvider("https://brahma.pod.network");
 const wallet = new ethers.Wallet(PRIVATE_KEY, provider);
 
 const ORDERBOOK = "0x50d0000000000000000000000000000000000002";
@@ -38,10 +38,10 @@ const POST_ONLY = 0x04;
 
 const orderbook = new ethers.Contract(ORDERBOOK, abi, wallet);
 
-const nvdaPerpId = "0x0000000000000000000000000000000000000000000000000000000000000007"; // NVDA-USD perp
+const nvdaPerpId = "0x0000000000000000000000000000000000000000000000000000000000000001"; // NVDA-USD perp on mainnet
 
 // Deadlines must be an exact multiple of the market's auction interval
-// (500 ms on every testnet market) or validators reject the intent.
+// (500 ms on every mainnet market) or validators reject the intent.
 const AUCTION_INTERVAL = 500_000n; // microseconds
 const deadlineAfter = (lagUs: bigint): bigint =>
   ((BigInt(Date.now()) * 1000n + lagUs + AUCTION_INTERVAL - 1n) / AUCTION_INTERVAL) * AUCTION_INTERVAL;
@@ -105,18 +105,18 @@ sol! {
 let signer: PrivateKeySigner = PRIVATE_KEY.parse()?;
 let provider = ProviderBuilder::new()
     .wallet(signer.clone())
-    .on_http("https://staging-rpc.podtestnet.dev".parse()?);
+    .on_http("https://brahma.pod.network".parse()?);
 
 let orderbook = Orderbook::new(
     "0x50d0000000000000000000000000000000000002".parse()?,
     &provider,
 );
 
-let nvda_perp_id = FixedBytes::left_padding_from(&[7]); // NVDA-USD perp
+let nvda_perp_id = FixedBytes::left_padding_from(&[1]); // NVDA-USD perp on mainnet
 let one_e18 = U256::from(10).pow(U256::from(18));
 
 // Deadlines must be an exact multiple of the market's auction interval
-// (500 ms on every testnet market) or validators reject the intent.
+// (500 ms on every mainnet market) or validators reject the intent.
 const AUCTION_INTERVAL_US: u128 = 500_000;
 let now_us = std::time::SystemTime::now()
     .duration_since(std::time::UNIX_EPOCH)?

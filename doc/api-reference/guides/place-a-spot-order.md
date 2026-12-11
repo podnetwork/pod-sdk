@@ -6,6 +6,10 @@ Spot orders use the same `submitOrder` call as perpetual orders. Its `flags` arg
 
 The example below trades the NVDAx-USD spot market — see [Market Configurations](../market-configurations.md) for the full live list.
 
+{% hint style="info" %}
+Mainnet has no spot markets yet, so this example uses **testnet** (`https://staging-rpc.podtestnet.dev`, chain ID `129302`). On mainnet, see [Place a perpetual order](place-a-perpetual-order.md).
+{% endhint %}
+
 See the [Orderbook precompile reference](../applications-precompiles/orderbook.md) for the timestamp unit, deadline-alignment, and TTL rules that apply to every call below.
 
 Submit a limit order with price, size, deadline, and TTL. The account needs a balance of the quote token to cover it.
