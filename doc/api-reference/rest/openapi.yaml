@@ -1279,7 +1279,7 @@ components:
       enum: [none, asset]
       description: |
         - `none`: standalone; removed only by cancel, TTL expiry or its own fire
-        - `asset`: removed, with any resting order it produced, once the owner's position on the pair (perp) or base holding (spot) reaches zero
+        - `asset`: removed, with any resting order it produced, once the owner's position on the pair (perp) or base holding (spot) reaches zero. A trigger with a `parent_order_id` stays while that order rests.
 
     # ==========================================
     # MARKETS
@@ -1626,6 +1626,9 @@ components:
         end:
           type: integer
           description: TTL expiry, microseconds, as a JSON number.
+        parent_order_id:
+          $ref: '#/components/schemas/Bytes32'
+          description: The `order_id` of the order this trigger is tied to with `submitOrderTrigger`, kept after that order leaves the book. Omitted for a trigger that is not tied to an order. The Orderbook precompile reference, section "Triggers tied to an order", gives the rules for `size`.
 
     BackstopTransfer:
       type: object
@@ -1956,7 +1959,7 @@ components:
         args: { type: object, additionalProperties: true }
         order_id:
           $ref: '#/components/schemas/Bytes32'
-          description: Resting order id the call creates (`submitOrder`, `submitTrigger`).
+          description: Resting order id the call creates (`submitOrder`, `submitTrigger`, `submitOrderTrigger`).
         sequence: { type: integer, description: Position inside the parent `submitBatch`. }
         intents:
           type: array
