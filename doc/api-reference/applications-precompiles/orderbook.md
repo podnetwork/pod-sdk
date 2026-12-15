@@ -113,7 +113,16 @@ A tied trigger is always reduce-only. The `size` that you send is the most that 
 
 Only a fill of a group order uses the budget, so a take-profit order that rests without a fill does not reduce the stop-loss. When a group order fills, the other group orders shrink to the budget that is left. The armed triggers shrink too, once the parent left the book.
 
-Group orders can be smaller than the minimum order value. The minimum applies to a tied trigger only when you send it. If a tied trigger shrinks below the minimum, it still fires, and you can still update it.
+#### Minimum order value
+
+A new tied trigger must reach the minimum order value. Its value is the size times the limit price. Fills can later take a tied trigger or a group order below the minimum. It still works, and you can still change its price or make it larger, also if the new value stays below the minimum.
+
+An update is refused when the new value is below the minimum and one of these is true:
+
+- The value before the update was at or above the minimum.
+- The update makes the size smaller.
+
+If you raise the value to the minimum or above, you cannot take it back below.
 
 #### When triggers are removed
 
@@ -150,6 +159,8 @@ The node rejects the transaction when `size` is zero, when the market is not a p
 | `updateTrigger` sets the size to zero. | `trigger_modify_reject` | `trigger_attached_size_zero` |
 | `updateTrigger` sets a size above the budget after the parent left the book. | `trigger_modify_reject` | `group_order_above_budget` |
 | `update` grows a group order above the budget. | `modify_reject` | `group_order_above_budget` |
+| `updateTrigger` breaks the rule for the [minimum order value](#minimum-order-value). The node usually rejects the transaction before this. | `trigger_modify_reject` | `notional_below_minimum` |
+| `update` of a group order breaks the same rule. | `modify_reject` | `notional_below_minimum` |
 
 #### Order ids
 
