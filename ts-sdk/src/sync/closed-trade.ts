@@ -1,0 +1,94 @@
+// A closed trade as one round trip: the fills that took a market's position away
+// from flat and back to it (or through it), found from the order that closed it.
+// Pure, over whatever slice of an account's activity is loaded.
+
+import type { ActivityEntry, Hash, MarketId } from "../types/public.js";
+import { div, mul } from "../codec/fixed.js";
+
+type Fill = Extract<ActivityEntry, { activityType: "fill" }>;
+
+export interface ClosedTrade {
+  orderbookId: MarketId;
+  side: "long" | "short";
+  /** The trip's first fill and the closing order's last (ms). */
+  openedMs: number;
+  closedMs: number;
+  /** Average price of what opened the position, and of what closed it. */
+  entryPrice: bigint;
+  exitPrice: bigint;
+  /** The largest the position got; unsigned. */
+  size: bigint;
+  /** Signed; the sum of what the trip's closing fills realized. */
+  realizedPnl: bigint;
+  /** Every fee the trip's fills paid, whole: a flip's fee is not split between its two trips. */
+  fees: bigint;
+}
+
+const abs = (x: bigint) => (x < 0n ? -x : x);
+const sgn = (x: bigint) => (x > 0n ? 1 : x < 0n ? -1 : 0);
+
+/**
+ * The round trip `closeOrderId` ended, from one account's activity in any order.
+ *
+ * Undefined when the order left the position open (a partial reduce), when a fill
+ * on the trip predates `positionAfter`, and while the loaded slice does not reach
+ * back to the trip's first fill: page older activity and ask again.
+ */
+export function closedTradeOf(entries: readonly ActivityEntry[], closeOrderId: Hash): ClosedTrade | undefined {
+  const closing = entries.find((e): e is Fill => e.activityType === "fill" && e.orderId === closeOrderId);
+  if (!closing) return undefined;
+  // Feed order is newest batch first but wire order within one, so a stable sort
+  // by time puts fills of one tick in the order they happened.
+  const fills = entries
+    .filter((e): e is Fill => e.activityType === "fill" && e.orderbookId === closing.orderbookId)
+    .sort((a, b) => a.timeMs - b.timeMs);
+  const sides = new Map(entries.flatMap((e) => (e.activityType === "order" ? [[e.order.id, e.order.side] as const] : [])));
+  // A settlement or a backstop takeover closes the position without a fill.
+  const flats = entries.flatMap((e) =>
+    (e.activityType === "settlement" || e.activityType === "backstop") && e.orderbookId === closing.orderbookId ? [e.timeMs] : []);
+  // The position before fill i: the previous fill's, or for the oldest loaded fill,
+  // worked back from its own size when its order's side is known.
+  const before = (i: number): bigint | undefined => {
+    const f = fills[i]!;
+    if (i > 0) return flats.some((t) => t > fills[i - 1]!.timeMs && t <= f.timeMs) ? 0n : fills[i - 1]!.positionAfter;
+    const side = sides.get(f.orderId);
+    return f.positionAfter === undefined || side === undefined ? undefined : f.positionAfter - (side === "buy" ? f.base : -f.base);
+  };
+
+  let e = -1;
+  fills.forEach((f, i) => { if (f.orderId === closeOrderId) e = i; });
+  const held = before(e), after = fills[e]!.positionAfter;
+  if (held === undefined || after === undefined || held === 0n) return undefined;
+  const side = sgn(held);
+  if (sgn(after) === side) return undefined;
+
+  let s = e;
+  for (;;) {
+    const b = before(s);
+    if (b === undefined) return undefined;
+    if (sgn(b) !== side) break;
+    s--;
+    if (s < 0) return undefined;
+  }
+
+  let openQty = 0n, openCost = 0n, closeQty = 0n, closeCost = 0n, size = 0n, realizedPnl = 0n, fees = 0n;
+  for (let k = s; k <= e; k++) {
+    const f = fills[k]!, b = before(k)!, a = f.positionAfter!;
+    const price = div(abs(f.quote), abs(f.base));
+    const was = sgn(b) === side ? abs(b) : 0n, now = sgn(a) === side ? abs(a) : 0n;
+    if (now > was) { openQty += now - was; openCost += mul(now - was, price); }
+    if (was > now) { closeQty += was - now; closeCost += mul(was - now, price); }
+    if (now > size) size = now;
+    if (k > s) realizedPnl += f.realizedPnl ?? 0n;
+    fees += f.fee ?? 0n;
+  }
+  return {
+    orderbookId: closing.orderbookId,
+    side: side > 0 ? "long" : "short",
+    openedMs: fills[s]!.timeMs,
+    closedMs: fills[e]!.timeMs,
+    entryPrice: div(openCost, openQty),
+    exitPrice: div(closeCost, closeQty),
+    size, realizedPnl, fees,
+  };
+}
