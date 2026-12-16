@@ -231,6 +231,7 @@ export interface WireTrigger {
   ioc: boolean;
   deadline: number | string;
   end: number | string;
+  parent_order_id?: Hex | null;
 }
 
 export interface WireTriggersPage {
