@@ -2,8 +2,15 @@
 // from flat and back to it (or through it), found from the order that closed it.
 // Pure, over whatever slice of an account's activity is loaded.
 
-import type { ActivityEntry, Hash, MarketId } from "../types/public.js";
+import type { ActivityEntry, ActivityType, Address, Hash, MarketId } from "../types/public.js";
 import { div, mul } from "../codec/fixed.js";
+import { usToMs } from "../codec/units.js";
+import { decodeActivityEntry } from "../codec/activity.js";
+import type { PodRestClient } from "../transport/rest.js";
+
+// Only the rows a trip is read from, so a page holds as many fills as it can.
+const TRIP_TYPES: ActivityType[] = ["fill", "order", "settlement", "backstop"];
+const PAGE = 2000;
 
 type Fill = Extract<ActivityEntry, { activityType: "fill" }>;
 
@@ -91,4 +98,25 @@ export function closedTradeOf(entries: readonly ActivityEntry[], closeOrderId: H
     exitPrice: div(closeCost, closeQty),
     size, realizedPnl, fees,
   };
+}
+
+/**
+ * {@link closedTradeOf}, paging the account's activity back from the newest row
+ * until the trip's first fill is in. Undefined when it is not within `maxPages`
+ * pages of {@link PAGE} rows, or the order did not close a position.
+ */
+export async function fetchClosedTrade(
+  rest: Pick<PodRestClient, "activity">, account: Address, closeOrderId: Hash, maxPages = 5,
+): Promise<ClosedTrade | undefined> {
+  const rows: ActivityEntry[] = [];
+  let toUs: number | undefined;
+  for (let i = 0; i < maxPages; i++) {
+    const page = await rest.activity(account, { types: TRIP_TYPES, toUs, limit: PAGE });
+    for (const [batchUs, entries] of page.batches)
+      for (const e of entries) { const row = decodeActivityEntry(e, usToMs(batchUs)); if (row) rows.push(row); }
+    const trade = closedTradeOf(rows, closeOrderId);
+    if (trade || page.nextUs === null) return trade;
+    toUs = page.nextUs;
+  }
+  return undefined;
 }

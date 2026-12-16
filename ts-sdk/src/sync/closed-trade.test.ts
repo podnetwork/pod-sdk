@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { WAD } from "../codec/units.js";
 import type { ActivityEntry, Hash, MarketId, Order } from "../types/public.js";
-import { closedTradeOf } from "./closed-trade.js";
+import { closedTradeOf, fetchClosedTrade } from "./closed-trade.js";
+import type { ActivityPage, PodRestClient } from "../transport/rest.js";
+import type { WireActivityEntry } from "../types/wire.js";
 
 const BOOK = `0x${"00".repeat(31)}01` as MarketId;
 const OTHER = `0x${"00".repeat(31)}02` as MarketId;
@@ -73,5 +75,44 @@ describe("closedTradeOf", () => {
     const rows = feed(fill(9, 100, 1, 50, 0, 0), fill(1, 1000, 3, 100, 3), fill(2, 2000, 1, 110, 2, 10));
     expect(closedTradeOf(rows, id(2))).toBeUndefined();
     expect(closedTradeOf(rows, id(5))).toBeUndefined();
+  });
+});
+
+describe("fetchClosedTrade", () => {
+  // One batch per page, newest page first: a fill leaving the position at `pa` (units).
+  const wire = (order: number, size: number, price: number, pa: number, pnl?: number): WireActivityEntry => ({
+    k: "fill", id: id(order), book: BOOK, b: W(size).toString(), q: W(size * price).toString(), pa: W(pa).toString(),
+    ...(pnl === undefined ? {} : { pnl: W(pnl).toString() }),
+  });
+  const rest = (pages: WireActivityEntry[][]) => {
+    const asked: (number | undefined)[] = [];
+    const client = {
+      activity: async (_a: unknown, q?: { toUs?: number }): Promise<ActivityPage> => {
+        asked.push(q?.toUs);
+        const i = q?.toUs === undefined ? 0 : pages.length - q.toUs;
+        return { batches: [[(pages.length - i) * 1_000_000, pages[i]!]], nextUs: i + 1 < pages.length ? pages.length - i - 1 : null, solutionNow: 0, solutionNowUs: 0 };
+      },
+    } as unknown as Pick<PodRestClient, "activity">;
+    return { client, asked };
+  };
+  const ACCT = `0x${"aa".repeat(20)}` as `0x${string}`;
+
+  it("pages back until the trip's first fill is in", async () => {
+    const { client, asked } = rest([[wire(3, 2, 120, 0, 40)], [wire(2, 1, 100, 2)], [wire(1, 1, 100, 1)], [wire(9, 1, 50, 0, 0)]]);
+    const t = await fetchClosedTrade(client, ACCT, id(3));
+    expect([t?.entryPrice, t?.exitPrice, t?.size]).toEqual([W(100), W(120), W(2)]);
+    expect(asked).toHaveLength(4);
+  });
+
+  it("gives up after maxPages", async () => {
+    const { client, asked } = rest([[wire(3, 2, 120, 0, 40)], [wire(2, 1, 100, 2)], [wire(1, 1, 100, 1)], [wire(9, 1, 50, 0, 0)]]);
+    expect(await fetchClosedTrade(client, ACCT, id(3), 2)).toBeUndefined();
+    expect(asked).toHaveLength(2);
+  });
+
+  it("stops at the end of the history", async () => {
+    const { client, asked } = rest([[wire(3, 2, 120, 0, 40)], [wire(2, 2, 100, 2)]]);
+    expect(await fetchClosedTrade(client, ACCT, id(3))).toBeUndefined();
+    expect(asked).toHaveLength(2);
   });
 });
