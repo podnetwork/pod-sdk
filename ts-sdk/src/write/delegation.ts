@@ -45,6 +45,10 @@ const SUBMIT_RETRY_MS = 250;
 const SUBMIT_GIVE_UP_MS = 10_000;
 // A node that never attests holds a send for its whole wait; the rest of the budget is for the receipt poll.
 const SEND_ATTEMPT_MS = SUBMIT_GIVE_UP_MS / 2;
+// `submit` refuses a cert that ends sooner than this, since it cannot cover a fresh
+// intent deadline (~15 min out). `createDelegatedWallet` checks `ttlMs` against the
+// same margin, so a session that could never submit is refused before the master signs.
+const MIN_DELEGATION_HEADROOM_MS = 20 * 60_000;
 
 /** `submit` could not tell whether its transaction reached the chain. */
 export class PodDeliveryUnknownError extends Error {
@@ -72,7 +76,9 @@ export interface CreateDelegatedWalletParams {
   rpcUrl: string;
   /** The master wallet's typed-data prompt (the one signature of the flow). */
   signTypedData: (td: DelegationTypedData) => Promise<Hex>;
-  /** Delegation lifetime in ms; must cover every intent deadline issued during it. */
+  /** Delegation lifetime in ms; must cover every intent deadline issued during it.
+   * Must be more than 20 minutes: `submit` refuses a delegation that ends sooner,
+   * so a shorter one is rejected here, before the master is asked to sign. */
   ttlMs: number;
   fetch?: typeof fetch;
 }
@@ -84,6 +90,13 @@ export interface CreateDelegatedWalletParams {
  * the wallet at login instead of a confusing node revert later).
  */
 export async function createDelegatedWallet(p: CreateDelegatedWalletParams): Promise<DelegatedWallet> {
+  // Before the signature prompt: a session this short could never submit, and
+  // `submit` would report it as "expired", which reads as "sign in again".
+  if (!(p.ttlMs > MIN_DELEGATION_HEADROOM_MS)) {
+    throw new RangeError(
+      `ttlMs must be more than ${MIN_DELEGATION_HEADROOM_MS / 60_000} minutes; submit refuses a delegation that ends sooner`,
+    );
+  }
   const account = privateKeyToAccount(generatePrivateKey());
   const validUntil = (BigInt(Date.now()) + BigInt(p.ttlMs)) * 1000n; // µs
   const typedData = delegationTypedData(account.address, validUntil, p.chainId);
@@ -115,7 +128,7 @@ export async function createDelegatedWallet(p: CreateDelegatedWalletParams): Pro
     }
     // Refuse to sign with a cert that can't cover a fresh intent deadline
     // (~15 min out) — the node would reject the tx as expired anyway.
-    if (validUntil <= (BigInt(Date.now()) + 20n * 60_000n) * 1000n) {
+    if (validUntil <= (BigInt(Date.now()) + BigInt(MIN_DELEGATION_HEADROOM_MS)) * 1000n) {
       throw new Error("delegation expired — re-authorize the wallet");
     }
     const data = encodeFunctionData({
