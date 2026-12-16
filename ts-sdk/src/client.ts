@@ -303,16 +303,17 @@ export class PodTradeClient {
    * The position `end` names — the one an order closed, or the one open in a market —
    * read from the account's activity up to `maxPages` pages of 2000 rows back (see
    * `positionSummaryOf`). Undefined when its first fill is further back than that, or
-   * there is no such position. A closed one no longer changes, so each answer is kept
-   * (a failed read is not); an open one is read afresh, as its next fill changes it.
+   * there is no such position. A closed one no longer changes, so a found answer is
+   * kept; a miss or a failed read is asked again, as the close may not be indexed yet.
+   * An open one is read afresh, as its next fill changes it.
    */
   positionSummary(account: Address, end: PositionEnd, maxPages?: number): Promise<PositionSummary | undefined> {
     if (!("closeOrderId" in end)) return fetchPositionSummary(this.ctx.rest, account, end, maxPages);
-    const key = `${account.toLowerCase()}:${end.closeOrderId}:${maxPages ?? ""}`;
+    const key = `${account.toLowerCase()}:${end.closeOrderId.toLowerCase()}:${maxPages ?? ""}`;
     let p = this.closedPositions.get(key);
     if (!p) {
       p = fetchPositionSummary(this.ctx.rest, account, end, maxPages);
-      p.catch(() => this.closedPositions.delete(key));
+      p.then((s) => { if (!s) this.closedPositions.delete(key); }, () => this.closedPositions.delete(key));
       this.closedPositions.set(key, p);
     }
     return p;

@@ -36,7 +36,7 @@ export type { SeriesResource } from "./sync/candles.js";
 export { CandleSeries } from "./sync/candles.js";
 export { OrderHistory } from "./sync/orders.js";
 export { ActivityHistory, type ActivityView } from "./sync/activity.js";
-export { positionSummaryOf, fetchPositionSummary, type PositionEnd, type PositionSummary } from "./sync/position-summary.js";
+export { positionSummaryOf, type PositionEnd, type PositionSummary } from "./sync/position-summary.js";
 export {
   fetchPnlHistory, streamPnlHistory, PnlHistoryCache,
   type PnlHistory, type PnlHistoryChunk, type PnlHistoryDeps, type PnlHistoryQuery, type PnlPoint,

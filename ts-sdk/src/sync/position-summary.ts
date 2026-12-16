@@ -35,7 +35,7 @@ export type PositionSummary = {
   /** Every fee its fills paid, whole: a flip's fee is not split between two positions. */
   fees: bigint;
 } & (
-  /** `closedMs`: the closing order's last fill; `exitPrice`: average price of what closed it. */
+  /** `closedMs`: the fill that took it to flat or through it; `exitPrice`: average price of what closed it. */
   | { status: "closed"; closedMs: number; exitPrice: bigint }
   | { status: "open" }
 );
@@ -44,63 +44,79 @@ const abs = (x: bigint) => (x < 0n ? -x : x);
 const sgn = (x: bigint) => (x > 0n ? 1 : x < 0n ? -1 : 0);
 
 /**
- * The position `end` names, from one account's activity in any order.
+ * The position `end` names, from one account's activity **oldest first, in the order
+ * it happened** (wire order within a batch): rows sharing a millisecond can only be
+ * ordered by where they stand, so they are never re-sorted here.
  *
- * Undefined when the order left the position open (a partial reduce) or the market
- * holds none, when a fill on it predates `positionAfter`, and while the loaded slice
- * does not reach back to its first fill: page older activity and ask again.
+ * `undefined` while the slice does not reach back far enough: load older activity and
+ * ask again. `null` when older activity cannot change the answer: the order closed
+ * nothing, the market holds no position, or a fill predates `positionAfter`.
+ * `complete` says the slice starts at the account's first activity, so its oldest
+ * fill started from flat.
  */
-export function positionSummaryOf(entries: readonly ActivityEntry[], end: PositionEnd): PositionSummary | undefined {
+export function positionSummaryOf(
+  entries: readonly ActivityEntry[], end: PositionEnd, complete = false,
+): PositionSummary | null | undefined {
   const closeOrderId = "closeOrderId" in end ? end.closeOrderId : undefined;
-  let market = "market" in end ? end.market : undefined;
-  if (closeOrderId) {
-    const closing = entries.find((e): e is Fill => e.activityType === "fill" && e.orderId === closeOrderId);
-    if (!closing) return undefined;
-    market = closing.orderbookId;
+  const market = closeOrderId
+    ? entries.find((e): e is Fill => e.activityType === "fill" && e.orderId === closeOrderId)?.orderbookId
+    : (end as { market: MarketId }).market;
+  if (!market) return complete ? null : undefined;
+  // The market's fills, each marked when a settlement or backstop takeover (which close
+  // the position without a fill) came between it and the fill before.
+  const fills: Fill[] = [], flatBefore: boolean[] = [];
+  let flat = false;
+  for (const e of entries) {
+    if (e.activityType === "fill" && e.orderbookId === market) { fills.push(e); flatBefore.push(flat); flat = false; }
+    else if ((e.activityType === "settlement" || e.activityType === "backstop") && e.orderbookId === market) flat = true;
   }
-  // Feed order is newest batch first but wire order within one, so a stable sort
-  // by time puts fills of one tick in the order they happened.
-  const fills = entries
-    .filter((e): e is Fill => e.activityType === "fill" && e.orderbookId === market)
-    .sort((a, b) => a.timeMs - b.timeMs);
   const sides = new Map(entries.flatMap((e) => (e.activityType === "order" ? [[e.order.id, e.order.side] as const] : [])));
-  // A settlement or a backstop takeover closes the position without a fill.
-  const flats = entries.flatMap((e) =>
-    (e.activityType === "settlement" || e.activityType === "backstop") && e.orderbookId === market ? [e.timeMs] : []);
-  // The position before fill i: the previous fill's, or for the oldest loaded fill,
-  // worked back from its own size when its order's side is known.
+  // The position before fill i: the previous fill's; for the oldest loaded fill, flat
+  // when the history is complete, else worked back from its order's side when known.
   const before = (i: number): bigint | undefined => {
     const f = fills[i]!;
-    if (i > 0) return flats.some((t) => t > fills[i - 1]!.timeMs && t <= f.timeMs) ? 0n : fills[i - 1]!.positionAfter;
+    if (flatBefore[i]) return 0n;
+    if (i > 0) return fills[i - 1]!.positionAfter;
+    if (f.positionAfter === undefined) return undefined;
     const side = sides.get(f.orderId);
-    return f.positionAfter === undefined || side === undefined ? undefined : f.positionAfter - (side === "buy" ? f.base : -f.base);
+    if (side !== undefined) return f.positionAfter - (side === "buy" ? f.base : -f.base);
+    // From flat, a fill leaves exactly its own size; anything else means history is missing.
+    return complete && abs(f.positionAfter) === f.base ? 0n : undefined;
   };
+  // Running off the loaded slice means older rows are needed, unless there are none.
+  const older = complete ? null : undefined;
 
-  let e = fills.length - 1, side: number;
+  let e: number, side: number;
   if (closeOrderId) {
-    fills.forEach((f, i) => { if (f.orderId === closeOrderId) e = i; });
-    const held = before(e), after = fills[e]!.positionAfter;
-    if (held === undefined || after === undefined || held === 0n) return undefined;
+    // The order may fill in pieces: it closed the position at its first fill that
+    // reached or crossed flat; later pieces belong to the next position.
+    const i0 = fills.findIndex((f) => f.orderId === closeOrderId);
+    const held = before(i0);
+    if (held === undefined) return i0 === 0 ? older : null;
+    if (held === 0n) return null;
     side = sgn(held);
-    if (sgn(after) === side) return undefined;
+    e = fills.findIndex((f, i) => i >= i0 && f.orderId === closeOrderId && f.positionAfter !== undefined && sgn(f.positionAfter) !== side);
+    if (e < 0) return null;
   } else {
-    const after = fills[e]?.positionAfter;
-    if (after === undefined || after === 0n || flats.some((t) => t > fills[e]!.timeMs)) return undefined;
+    e = fills.length - 1;
+    if (e < 0) return older;
+    const after = fills[e]!.positionAfter;
+    if (after === undefined || after === 0n || flat) return null;
     side = sgn(after);
   }
 
   let s = e;
   for (;;) {
     const b = before(s);
-    if (b === undefined) return undefined;
+    if (b === undefined) return s === 0 ? older : null;
     if (sgn(b) !== side) break;
-    s--;
-    if (s < 0) return undefined;
+    if (--s < 0) return older;
   }
 
   let openQty = 0n, openCost = 0n, closeQty = 0n, closeCost = 0n, size = 0n, realizedPnl = 0n, fees = 0n;
   for (let k = s; k <= e; k++) {
-    const f = fills[k]!, b = before(k)!, a = f.positionAfter!;
+    const f = fills[k]!, b = before(k)!, a = f.positionAfter;
+    if (a === undefined) return null;
     const price = div(abs(f.quote), abs(f.base));
     const was = sgn(b) === side ? abs(b) : 0n, now = sgn(a) === side ? abs(a) : 0n;
     if (now > was) { openQty += now - was; openCost += mul(now - was, price); }
@@ -110,7 +126,7 @@ export function positionSummaryOf(entries: readonly ActivityEntry[], end: Positi
     fees += f.fee ?? 0n;
   }
   const shared = {
-    orderbookId: market!, side: side > 0 ? "long" as const : "short" as const,
+    orderbookId: market, side: side > 0 ? "long" as const : "short" as const,
     openedMs: fills[s]!.timeMs, entryPrice: div(openCost, openQty), size, realizedPnl, fees,
   };
   return closeOrderId
@@ -120,20 +136,29 @@ export function positionSummaryOf(entries: readonly ActivityEntry[], end: Positi
 
 /**
  * {@link positionSummaryOf}, paging the account's activity back from the newest row
- * until the position's first fill is in. Undefined when it is not within `maxPages`
- * pages of {@link PAGE} rows, or there is no such position.
+ * until it answers. Undefined when there is no such position, or its first fill is
+ * not within `maxPages` pages of {@link PAGE} rows.
  */
 export async function fetchPositionSummary(
   rest: Pick<PodRestClient, "activity">, account: Address, end: PositionEnd, maxPages = 5,
 ): Promise<PositionSummary | undefined> {
-  const rows: ActivityEntry[] = [];
+  let rows: ActivityEntry[] = [];
+  const seen = new Set<number>();
   let toUs: number | undefined;
   for (let i = 0; i < maxPages; i++) {
     const page = await rest.activity(account, { types: TRIP_TYPES, toUs, limit: PAGE });
-    for (const [batchUs, entries] of page.batches)
-      for (const e of entries) { const row = decodeActivityEntry(e, usToMs(batchUs)); if (row) rows.push(row); }
-    const summary = positionSummaryOf(rows, end);
-    if (summary || page.nextUs === null) return summary;
+    // Pages and their batches come newest first; rows are kept oldest first, by the
+    // batch's microsecond, and a batch two pages both carry is read once.
+    const older: ActivityEntry[] = [];
+    for (const [batchUs, entries] of [...page.batches].reverse()) {
+      if (seen.has(batchUs)) continue;
+      seen.add(batchUs);
+      for (const e of entries) { const row = decodeActivityEntry(e, usToMs(batchUs)); if (row) older.push(row); }
+    }
+    rows = [...older, ...rows];
+    const summary = positionSummaryOf(rows, end, page.nextUs === null);
+    if (summary !== undefined) return summary ?? undefined;
+    if (page.nextUs === null) return undefined;
     toUs = page.nextUs;
   }
   return undefined;
