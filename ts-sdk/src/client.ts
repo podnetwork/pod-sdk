@@ -19,7 +19,7 @@ import { CandleSeries, candleTailFrom, fetchCandleHistory } from "./sync/candles
 import { OrderHistory } from "./sync/orders.js";
 import { ActivityHistory, type ActivityView } from "./sync/activity.js";
 import { enrichPositions } from "./sync/positions-live.js";
-import { fetchClosedTrade, type ClosedTrade } from "./sync/closed-trade.js";
+import { fetchPositionSummary, type PositionEnd, type PositionSummary } from "./sync/position-summary.js";
 import { fetchPnlHistory, streamPnlHistory, PnlHistoryCache, type PnlHistory, type PnlHistoryChunk, type PnlHistoryQuery } from "./sync/pnl-history.js";
 
 export interface PodTradeClientOptions {
@@ -300,22 +300,24 @@ export class PodTradeClient {
   private readonly pnlCaches = new Map<Address, PnlHistoryCache>();
 
   /**
-   * The round trip the order `closeOrderId` ended, read from the account's activity
-   * up to `maxPages` pages of 2000 rows back (see `closedTradeOf`). Undefined when
-   * its first fill is further back than that, or the order closed nothing. A trip
-   * that ended no longer changes, so each answer is kept; a failed read is not.
+   * The position `end` names — the one an order closed, or the one open in a market —
+   * read from the account's activity up to `maxPages` pages of 2000 rows back (see
+   * `positionSummaryOf`). Undefined when its first fill is further back than that, or
+   * there is no such position. A closed one no longer changes, so each answer is kept
+   * (a failed read is not); an open one is read afresh, as its next fill changes it.
    */
-  closedTrade(account: Address, closeOrderId: Hash, maxPages?: number): Promise<ClosedTrade | undefined> {
-    const key = `${account.toLowerCase()}:${closeOrderId}:${maxPages ?? ""}`;
-    let p = this.closedTrades.get(key);
+  positionSummary(account: Address, end: PositionEnd, maxPages?: number): Promise<PositionSummary | undefined> {
+    if (!("closeOrderId" in end)) return fetchPositionSummary(this.ctx.rest, account, end, maxPages);
+    const key = `${account.toLowerCase()}:${end.closeOrderId}:${maxPages ?? ""}`;
+    let p = this.closedPositions.get(key);
     if (!p) {
-      p = fetchClosedTrade(this.ctx.rest, account, closeOrderId, maxPages);
-      p.catch(() => this.closedTrades.delete(key));
-      this.closedTrades.set(key, p);
+      p = fetchPositionSummary(this.ctx.rest, account, end, maxPages);
+      p.catch(() => this.closedPositions.delete(key));
+      this.closedPositions.set(key, p);
     }
     return p;
   }
-  private readonly closedTrades = new Map<string, Promise<ClosedTrade | undefined>>();
+  private readonly closedPositions = new Map<string, Promise<PositionSummary | undefined>>();
 
   private pnlDeps(method: string, account: Address) {
     if (!this.rpcUrl) throw new Error(`PodTradeClient.${method} requires \`rpcUrl\` in the client options`);
