@@ -49,7 +49,8 @@ const nowSecs = Math.floor(Date.now() / 1000);
 const { candles, range, solution_now_us } = await get(
   `/clob/candles/${orderbookId}?resolution=1m&from=${nowSecs - 3600}&to=${nowSecs}`
 );
-// candles: [{ timestamp, open, high, low, close, volume, quote_volume }], newest first
+// candles: [{ timestamp, open, high, low, close, volume, quote_volume, oracle_price?, mark_price? }], newest first
+// oracle_price and mark_price: perp only, from the bucket's newest tick
 
 // Start of the bucket still forming at solution time; build it from pod_candles.
 const bucketUs = 60_000_000; // 1m
