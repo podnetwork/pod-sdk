@@ -191,7 +191,8 @@ describe("client.positionSummary", () => {
   const ACCT = `0x${"aa".repeat(20)}` as `0x${string}`;
   const client = (pages: () => ActivityPage) => {
     let calls = 0;
-    const c = new PodTradeClient({ restUrl: "http://x", wsUrl: "ws://x" });
+    // A WebSocket stub: not every Node has a global one, and nothing here connects.
+    const c = new PodTradeClient({ restUrl: "http://x", wsUrl: "ws://x", WebSocket: class { close() {} send() {} } as never });
     (c as unknown as { ctx: { rest: unknown } }).ctx.rest = { activity: async () => { calls++; return pages(); } };
     return { c, calls: () => calls };
   };
