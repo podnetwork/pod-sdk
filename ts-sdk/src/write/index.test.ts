@@ -332,6 +332,15 @@ describe("buildOrderWithTriggers", () => {
     expect([tp!.args![8], sl!.args![8]]).toEqual([false, true]);
   });
 
+  it("passes a leg's own ioc through", () => {
+    const tx = buildOrderWithTriggers({
+      orderbookId: ORDERBOOK, side: "buy", orderType: "limit", price: 10n ** 18n, size: 3n * LOT, lotSize: LOT,
+      stopLoss: { triggerPrice: 10n ** 18n, ioc: false }, deadline: 1_700_000_000_000,
+    });
+    const { args } = decodeFunctionData({ abi: CLOB_TEST_ABI, data: tx.data });
+    expect(decodeFunctionData({ abi: CLOB_TEST_ABI, data: (args![0] as `0x${string}`[])[1]! }).args![9]).toBe(false);
+  });
+
   it("refuses a tied exit of size 0, which would sink the whole batch", () => {
     expect(() => withTp({ sizeFraction: 0 })).not.toThrow();
     expect(() => buildOrderWithTriggers({

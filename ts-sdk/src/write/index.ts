@@ -494,6 +494,8 @@ export interface OrderTrigger {
   limitPrice?: bigint;
   /** A stop loss's slippage bound when `limitPrice` is not given. Default {@link CLOSE_SLIPPAGE_BPS}. */
   slippageBps?: number;
+  /** Defaults as {@link SubmitTriggerParams.ioc}. */
+  ioc?: boolean;
   /** Fraction of the entry size to close, 0..1 (default 1 = whole position; with `tiedToEntry`,
    * the most it closes of the entry's fills). */
   sizeFraction?: number;
@@ -563,6 +565,7 @@ export function buildOrderWithTriggers(p: OrderWithTriggersParams): PodTxRequest
       triggerPrice: t.triggerPrice,
       limitPrice: t.limitPrice,
       slippageBps: t.slippageBps,
+      ioc: t.ioc,
       grouping: "position",
       reduceOnly: true,
       parentOrder: p.tiedToEntry ? 0 : undefined, // the entry is leg 0
