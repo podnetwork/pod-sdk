@@ -241,6 +241,7 @@ export function decodeTrigger(w: WireTrigger): Trigger {
     ioc: w.ioc,
     deadlineMs: usToMs(w.deadline),
     endMs: endMsFromUs(w.end),
+    parentOrderId: w.parent_order_id ?? undefined,
   };
 }
 
