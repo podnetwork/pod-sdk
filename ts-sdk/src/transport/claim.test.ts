@@ -63,18 +63,17 @@ function fakeAll(details: unknown[], script: Record<string, unknown[]>) {
 
 const wait = (
   script: Record<string, unknown[]>,
-  extra?: { bridge?: `0x${string}`; details?: unknown[] },
+  extra?: { details?: unknown[] },
 ) => {
-  const { details, ...options } = extra ?? {};
-  const { fetchFn, calls } = fakeAll(details ?? [detail("claimable")], script);
+  const { fetchFn, calls } = fakeAll(extra?.details ?? [detail("claimable")], script);
   const promise = waitForClaim({
     restUrl: "http://pod/v1",
     claimRpcUrl: "http://l1",
     withdrawalId: ID,
+    bridge: BRIDGE,
     pollMs: 0,
     timeoutMs: 1_000,
     fetch: fetchFn as unknown as typeof fetch,
-    ...options,
   });
   return { promise, calls };
 };
@@ -222,14 +221,35 @@ describe("waitForClaim", () => {
     expect(scans[1]).toBe(scans[0]); // retried the same range, not the next one
   });
 
-  it("narrows the query to the bridge contract when it is known", async () => {
+  it("narrows the query to the bridge contract", async () => {
     const { promise, calls } = wait({
       eth_blockNumber: ["0x2710"],
       eth_getLogs: [[claimLog]],
-    }, { bridge: BRIDGE });
+    });
     await promise;
     const scan = calls.find((c) => c.method === "eth_getLogs")!.params as { address?: string };
     expect(scan.address).toBe(BRIDGE);
+  });
+
+  // The claim hash is public (the by-id route serves it), so without the address
+  // in the filter any contract that emits a matching `Claim` log would settle the
+  // watch as claimed. A JavaScript caller can still leave `bridge` out, so this
+  // is checked at runtime too, before anything is fetched.
+  it("rejects a call without `bridge` before making any request", async () => {
+    const { fetchFn, calls } = fakeAll([detail("claimable")], {
+      eth_blockNumber: ["0x2710"],
+      eth_getLogs: [[claimLog]],
+    });
+    const opts = {
+      restUrl: "http://pod/v1",
+      claimRpcUrl: "http://l1",
+      withdrawalId: ID,
+      pollMs: 0,
+      timeoutMs: 1_000,
+      fetch: fetchFn as unknown as typeof fetch,
+    } as unknown as Parameters<typeof waitForClaim>[0];
+    await expect(waitForClaim(opts)).rejects.toThrow(TypeError);
+    expect(calls).toHaveLength(0);
   });
 
   // Matching on the hash rather than the recipient is what makes this exact:
@@ -264,6 +284,7 @@ describe("waitForClaim", () => {
       restUrl: "http://pod/v1",
       claimRpcUrl: "http://l1",
       withdrawalId: ID,
+      bridge: BRIDGE,
       pollMs: 5,
       fetch: wrapped,
       signal: controller.signal,
@@ -339,7 +360,7 @@ describe("watchClaims", () => {
     );
     const { seen, onSettled } = settled();
     const w = watchClaims({
-      restUrl: "http://pod/v1", claimRpcUrl: "http://l1", pollMs: 0,
+      restUrl: "http://pod/v1", claimRpcUrl: "http://l1", bridge: BRIDGE, pollMs: 0,
       fetch: fetchFn as unknown as typeof fetch, onSettled,
     });
     w.add(ID);
@@ -355,7 +376,16 @@ describe("watchClaims", () => {
     const scans = calls.filter((c) => c.method === "eth_getLogs");
     expect(scans).toHaveLength(1);
     expect((scans[0]!.params as { topics: unknown[] }).topics[1]).toEqual([CLAIM_HASH, CLAIM_HASH2]);
+    expect((scans[0]!.params as { address?: string }).address).toBe(BRIDGE);
     expect(w.size).toBe(0);
+  });
+
+  // Same gap as `waitForClaim`: the shared query must be pinned to the bridge.
+  it("throws when `bridge` is missing", () => {
+    const opts = {
+      restUrl: "http://pod/v1", claimRpcUrl: "http://l1", pollMs: 0, onSettled: () => {},
+    } as unknown as Parameters<typeof watchClaims>[0];
+    expect(() => watchClaims(opts)).toThrow(TypeError);
   });
 
   // Terminal on pod, so it never reaches the claim chain at all.
@@ -363,7 +393,7 @@ describe("watchClaims", () => {
     const { fetchFn, calls } = fakeFor({ [ID]: detailFor("refused") }, { eth_blockNumber: ["0x2710"] });
     const { seen, onSettled } = settled();
     const w = watchClaims({
-      restUrl: "http://pod/v1", claimRpcUrl: "http://l1", pollMs: 0,
+      restUrl: "http://pod/v1", claimRpcUrl: "http://l1", bridge: BRIDGE, pollMs: 0,
       fetch: fetchFn as unknown as typeof fetch, onSettled,
     });
     w.add(ID);
@@ -391,7 +421,7 @@ describe("watchClaims", () => {
     });
     const { seen, onSettled } = settled();
     const w = watchClaims({
-      restUrl: "http://pod/v1", claimRpcUrl: "http://l1", pollMs: 0,
+      restUrl: "http://pod/v1", claimRpcUrl: "http://l1", bridge: BRIDGE, pollMs: 0,
       fetch: fetchFn as unknown as typeof fetch, onSettled,
     });
     w.add(ID);
@@ -422,7 +452,7 @@ describe("watchClaims", () => {
     );
     const { onSettled } = settled();
     const w = watchClaims({
-      restUrl: "http://pod/v1", claimRpcUrl: "http://l1", pollMs: 0,
+      restUrl: "http://pod/v1", claimRpcUrl: "http://l1", bridge: BRIDGE, pollMs: 0,
       fetch: fetchFn as unknown as typeof fetch, onSettled,
     });
     w.add(ID); // no lookback: starts at the tip

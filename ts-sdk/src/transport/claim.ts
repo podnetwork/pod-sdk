@@ -110,9 +110,10 @@ export interface WaitForClaimOptions extends RpcOptions {
   /** Claim-chain JSON-RPC — where the `Claim` event is emitted. */
   claimRpcUrl: string;
   withdrawalId: Hash;
-  /** The bridge on the claim chain (`BridgeConfig.sourceContract`). Narrows the
-   * log query to one contract; omit only if it isn't known. */
-  bridge?: Address;
+  /** The bridge on the claim chain (`BridgeConfig.sourceContract`). Required:
+   * the claim hash is public, so without the address in the log filter a `Claim`
+   * event from any contract carrying that hash would settle the watch. */
+  bridge: Address;
   /** Give up after this long. Default 10 minutes. */
   timeoutMs?: number;
   /** Default 5s. */
@@ -149,6 +150,7 @@ export type ClaimOutcome =
  */
 export async function waitForClaim(opts: WaitForClaimOptions): Promise<ClaimOutcome> {
   const { restUrl, claimRpcUrl, withdrawalId, bridge, signal } = opts;
+  if (!bridge) throw new TypeError("waitForClaim: `bridge` is required (BridgeConfig.sourceContract)");
   const pollMs = opts.pollMs ?? 5_000;
   const lookback = opts.lookbackBlocks ?? 5_000;
   const deadline = Date.now() + (opts.timeoutMs ?? 10 * 60_000);
@@ -196,9 +198,9 @@ export async function waitForClaim(opts: WaitForClaimOptions): Promise<ClaimOutc
       const filter: Record<string, unknown> = {
         fromBlock: `0x${fromBlock.toString(16)}`,
         toBlock: `0x${toBlock.toString(16)}`,
+        address: bridge,
         topics: [CLAIM_TOPIC, claimHash],
       };
-      if (bridge) filter.address = bridge;
       const logs = await tryRpc<Array<{ transactionHash: Hash }>>(
         claimRpcUrl, "eth_getLogs", [filter], rest,
       );
@@ -222,8 +224,9 @@ export interface WatchClaimsOptions extends RpcOptions {
   restUrl: string;
   /** Claim-chain JSON-RPC — where the `Claim` event is emitted. */
   claimRpcUrl: string;
-  /** The bridge on the claim chain (`BridgeConfig.sourceContract`). */
-  bridge?: Address;
+  /** The bridge on the claim chain (`BridgeConfig.sourceContract`). Required,
+   * for the same reason as in `WaitForClaimOptions`. */
+  bridge: Address;
   /** Default 5s. */
   pollMs?: number;
   /** Called once per withdrawal, when it reaches a terminal state. Never called
@@ -276,6 +279,7 @@ export interface ClaimWatcher {
  */
 export function watchClaims(opts: WatchClaimsOptions): ClaimWatcher {
   const { restUrl, claimRpcUrl, bridge, signal, onSettled } = opts;
+  if (!bridge) throw new TypeError("watchClaims: `bridge` is required (BridgeConfig.sourceContract)");
   const pollMs = opts.pollMs ?? 5_000;
   const rest = { fetch: opts.fetch, signal };
 
@@ -371,11 +375,11 @@ export function watchClaims(opts: WatchClaimsOptions): ClaimWatcher {
     const filter: Record<string, unknown> = {
       fromBlock: `0x${fromBlock.toString(16)}`,
       toBlock: `0x${toBlock.toString(16)}`,
+      address: bridge,
       // An array at `topics[1]` is an OR over claim hashes — the whole reason
       // one query can serve every outstanding withdrawal.
       topics: [CLAIM_TOPIC, hashes],
     };
-    if (bridge) filter.address = bridge;
 
     const logs = await tryRpc<Array<{ transactionHash: Hash; topics: Hash[] }>>(
       claimRpcUrl, "eth_getLogs", [filter], rest,

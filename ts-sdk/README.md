@@ -145,7 +145,9 @@ withdrawalId, bridge })` reads the withdrawal's claim state from pod and then
 watches the claim chain for the bridge's `Claim` event carrying its hash. It
 settles as `claimed` (with the L1 transaction), `refused` (rejected at execution
 — nothing was debited, so the user can resubmit), or `pending` (timed out or
-aborted, still in flight). Pass a `signal` to stop it.
+aborted, still in flight). Pass a `signal` to stop it. `bridge`
+(`BridgeConfig.sourceContract`) is required: the claim hash is public, so the
+log query is pinned to the bridge, or any contract could emit a matching `Claim`.
 
 Two things it handles that are easy to get wrong alone: the claim hash is
 **fetched, never recomputed** — it folds in the pod chain id and the bridge
