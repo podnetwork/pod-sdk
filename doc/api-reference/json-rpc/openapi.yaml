@@ -4311,14 +4311,14 @@ components:
       description: |
         One transition in a `pod_orders_v2` frame, discriminated by `k`.
 
-        Every event names the order it concerns by exactly one of `o` (an index into this frame's
+        Every event except `leverage_reject` names the order it concerns by exactly one of `o` (an index into this frame's
         `orders`) or `id` (an order resting from an earlier batch, whose owner is `a`). **Ignore
         values of `k` you do not recognise**: new kinds will be added without a new channel version.
       required: [k]
       properties:
         k:
           type: string
-          enum: [new, reject, fill, cancel, cancel_reject, expire, modify, modify_reject, trigger_reject, trigger_cancel_reject, trigger_modify_reject]
+          enum: [new, reject, fill, cancel, cancel_reject, expire, modify, modify_reject, trigger_reject, trigger_cancel_reject, trigger_modify_reject, leverage_reject]
           description: |
             - `new` — the order entered the book.
             - `reject` — dropped during execution, never rested; `why` carries the reason.
@@ -4334,8 +4334,18 @@ components:
             - `trigger_reject`: a trigger the engine refused. It never armed.
             - `trigger_cancel_reject`: a trigger cancel the engine refused. The trigger, if armed, stays armed.
             - `trigger_modify_reject`: a trigger update the engine refused. The trigger is untouched.
+            - `leverage_reject`: a `setMaxLeverage` the engine refused. The account keeps its previous setting.
+              The event names no order. `n` and `lev` identify the request, and `code` says why. An applied
+              setting has no event. Read it from `max_leverage` in `ob_getPositions`.
 
             The three trigger events name the trigger by `id` and the requester by `by`, and `code` says why.
+        n:
+          type: integer
+          format: int64
+          description: '`leverage_reject` only: the nonce of the `setMaxLeverage` transaction.'
+        lev:
+          type: integer
+          description: '`leverage_reject` only: the leverage that was asked for.'
         o:
           type: integer
           description: Index into this frame's `orders`. Present when the order was created in this batch.
@@ -4383,7 +4393,8 @@ components:
                  network_resting_order_cap, network_armed_trigger_cap, network_open_position_cap,
                  insufficient_equity_for_orders, insufficient_equity_for_triggers,
                  trigger_parent_not_found, trigger_parent_same_side, trigger_attached_size_zero,
-                 trigger_attached_requires_perp, group_order_above_budget, unspecified]
+                 trigger_attached_requires_perp, group_order_above_budget, leverage_out_of_range,
+                 perp_only, unspecified]
           description: |
             Every `*_reject` event except `reject`: the stable reason identifier — branch on this, not on `why`.
             Treat a value you do not recognise as `unspecified`: the set grows as the engine names

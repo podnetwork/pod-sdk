@@ -141,5 +141,5 @@ const tx = await orderbook.submitOrder(
 `POST_ONLY` cannot be combined with `IOC`, and cannot be set on a market order — both are rejected. It also cannot be requested on a TP/SL trigger, since `submitTrigger` and `submitOrderTrigger` have no `flags` argument. See [Post-only orders](../applications-precompiles/orderbook.md#post-only-orders) for the exact rules, including what happens when two post-only orders cross each other and how amendments are checked.
 
 {% hint style="info" %}
-**Market leverage.** Each perp market has a fixed `maxLeverage` set at creation (on mainnet, 2x to 10x depending on the market; see [Market Configurations](../market-configurations.md)). It determines the margin required per position — there's no per-order leverage to set.
+**Market leverage.** Each perp market has a fixed `maxLeverage` set at creation (on mainnet, 2x to 10x depending on the market; see [Market Configurations](../market-configurations.md)). It determines the margin required per position. There is no per-order leverage, but you can lower your own limit on a market with [`setMaxLeverage`](../applications-precompiles/orderbook.md#account-max-leverage).
 {% endhint %}
