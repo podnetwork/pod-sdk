@@ -100,6 +100,36 @@ describe("delegated submit", () => {
     // Rejected before any RPC call: an unreachable rpcUrl would throw otherwise.
     await expect(wallet.submit(withdrawTx())).rejects.toThrow(/master wallet/);
   });
+
+  // `submit` refuses a cert with 20 minutes or less left, so a session created
+  // that short could never submit anything. It must be refused up front, before
+  // the user approves a signature prompt for it.
+  it.each([15 * 60_000, 20 * 60_000, 0, -1, Number.NaN])(
+    "refuses ttlMs %s before asking the master to sign",
+    async (ttlMs) => {
+      const signTypedData = vi.fn();
+      await expect(createDelegatedWallet({
+        master: `0x${"00".repeat(20)}`,
+        chainId: 1293,
+        rpcUrl: "http://rpc.invalid",
+        ttlMs,
+        signTypedData,
+      })).rejects.toThrow(/ttlMs must be more than 20 minutes/);
+      expect(signTypedData).not.toHaveBeenCalled();
+    },
+  );
+
+  it("accepts a ttlMs just over the 20 minute margin", async () => {
+    const master = privateKeyToAccount(generatePrivateKey());
+    const wallet = await createDelegatedWallet({
+      master: master.address,
+      chainId: 1293,
+      rpcUrl: "http://rpc.invalid",
+      ttlMs: 21 * 60_000,
+      signTypedData: (td) => master.signTypedData(td as never),
+    });
+    expect(wallet.validUntil).toBeGreaterThan(BigInt(Date.now() + 20 * 60_000) * 1000n);
+  });
 });
 
 // --- Lot alignment ------------------------------------------------------------
