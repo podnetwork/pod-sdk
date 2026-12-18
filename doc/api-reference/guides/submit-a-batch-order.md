@@ -167,3 +167,79 @@ println!("Batch tx: {:?}", tx.tx_hash());
 ```
 {% endtab %}
 {% endtabs %}
+
+## Tie the triggers to the entry order
+
+The triggers above are tied to the position, so they can also close a position that you held before the entry. If the entry leaves the book without a fill, they stay armed as long as you have a position or another order on the market. To tie each trigger to the entry order instead, send it with `submitOrderTrigger`. Each trigger then closes only what the entry filled, and is removed if the entry leaves the book without a fill. For the rules, see [Triggers tied to an order](../applications-precompiles/orderbook.md#triggers-tied-to-an-order).
+
+`parentOrder` is the position of the entry in `inner`, here `0`. A tied trigger is always reduce-only, so the call has no `grouping` and no `reduceOnly` argument.
+
+The examples below extend the ones above. Add the `submitOrderTrigger` signature to the ABI, and replace the two trigger encodings.
+
+The stop-loss here is not `ioc`, unlike the one above. When an `ioc` order from a tied trigger does not fill, the size that the trigger fired is spent. That part of the position then has no stop. A stop-loss order that rests can still fill when the price comes back to its limit.
+
+{% tabs %}
+{% tab title="TypeScript (ethers.js)" %}
+```typescript
+// Add to `abi`:
+"function submitOrderTrigger(bytes32 orderbookId, bytes32 parentOrder, int256 size, uint256 limitPrice, uint256 triggerPrice, uint8 triggerType, uint128 deadline, uint128 ttl, bool ioc)",
+```
+
+```typescript
+// The entry is inner[0].
+const ENTRY = ethers.ZeroHash;
+
+const takeProfit = orderbook.interface.encodeFunctionData("submitOrderTrigger", [
+  nvdaPerpId, ENTRY, -size, ethers.parseEther("160"), ethers.parseEther("160"),
+  0 /* TakeProfit */, deadline, ttl, false /* ioc */,
+]);
+
+const stopLoss = orderbook.interface.encodeFunctionData("submitOrderTrigger", [
+  nvdaPerpId, ENTRY, -size, ethers.parseEther("114"), ethers.parseEther("120"),
+  1 /* StopLoss */, deadline, ttl, false /* ioc */,
+]);
+
+const tx = await orderbook.submitBatch([entry, takeProfit, stopLoss]);
+```
+{% endtab %}
+
+{% tab title="Rust (alloy)" %}
+```rust
+// Add to the `sol!` contract:
+function submitOrderTrigger(
+    bytes32 orderbookId, bytes32 parentOrder, int256 size, uint256 limitPrice,
+    uint256 triggerPrice, TriggerType triggerType, uint128 deadline, uint128 ttl,
+    bool ioc
+) public;
+```
+
+```rust
+// The entry is inner[0].
+let entry_position = FixedBytes::ZERO;
+
+let take_profit = Orderbook::submitOrderTriggerCall {
+    orderbookId: nvda_perp_id,
+    parentOrder: entry_position,
+    size: -size,
+    limitPrice: U256::from(160) * one_e18,
+    triggerPrice: U256::from(160) * one_e18,
+    triggerType: Orderbook::TriggerType::TakeProfit,
+    deadline, ttl, ioc: false,
+}.abi_encode();
+
+let stop_loss = Orderbook::submitOrderTriggerCall {
+    orderbookId: nvda_perp_id,
+    parentOrder: entry_position,
+    size: -size,
+    limitPrice: U256::from(114) * one_e18,
+    triggerPrice: U256::from(120) * one_e18,
+    triggerType: Orderbook::TriggerType::StopLoss,
+    deadline, ttl, ioc: false,
+}.abi_encode();
+
+let tx = orderbook
+    .submitBatch(vec![entry.into(), take_profit.into(), stop_loss.into()])
+    .send().await?;
+```
+{% endtab %}
+{% endtabs %}
