@@ -89,7 +89,11 @@ What that means in practice:
 
 ### Moving an order's end
 
-`updateV2` is `update` plus a `ttl`, so one call can reprice or resize an order and move its end. The end may move later or earlier. `ttl` is read like `submitOrder`'s: below ten years (in microseconds) it is a duration from the batch that includes the update, otherwise an absolute timestamp; `0` keeps the order's end.
+`updateV2` is `update` plus a `ttl`, so one call can reprice or resize an order and move its end. The end may move later or earlier. The `ttl` value sets the new end:
+
+* `0` keeps the order's current end. The update then acts like `update`: it changes only the price and the size.
+* A value below ten years, in microseconds, is a duration from the batch that includes the update.
+* A larger value is an absolute timestamp, in microseconds.
 
 Queue place follows the rule for `update`: an update that only moves the end, or moves it and decreases the size, keeps the order's place; a price change or a size increase sends it to the back of its level.
 
