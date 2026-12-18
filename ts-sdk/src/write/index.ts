@@ -329,6 +329,8 @@ export interface SubmitTriggerParams {
    * order filled, and goes if the order leaves the book unfilled. The order's id, or inside a
    * `submitBatch` the position of its `submitOrder` leg (0 for the first). A tied trigger is always
    * reduce-only and takes no `grouping`, so those two are ignored; its `size` must be non-zero.
+   * A batch position only works inside a `submitBatch`: sent alone, the node rejects the transaction.
+   * On a spot market the node rejects it too, and inside a batch the entry with it.
    */
   parentOrder?: Hash | number;
   /** "position" (default) auto-cancels with the position; "none" is standalone. */
@@ -404,7 +406,10 @@ export interface UpdateTriggerParams {
   orderbookId: MarketId;
   triggerOrderId: Hash;
   side: "buy" | "sell"; // sign of newSize; grouping can't change via update
-  size: bigint; // magnitude
+  /** Magnitude. For a trigger tied to an order it is the size left to close, not the total, and not
+   * 0 (`trigger_attached_size_zero`); once the parent left the book, at most the group's budget
+   * (`group_order_above_budget`). */
+  size: bigint;
   triggerPrice: bigint;
   /** Defaults as {@link SubmitTriggerParams.limitPrice}. */
   limitPrice?: bigint;
@@ -522,6 +527,8 @@ export interface OrderWithTriggersParams {
    * Tie the TP/SL to the entry order (`submitOrderTrigger`) instead of the position: they close at
    * most what the entry filled, never an older position, and go if the entry leaves the book
    * unfilled. Their size can then not be 0. Perp markets only.
+   * Each must reach the market's minimum order value at its limit price (size × limit), or the node
+   * refuses that exit and the entry still goes. A stop's limit lies past its trigger, so check that.
    */
   tiedToEntry?: boolean;
 }
