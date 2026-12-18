@@ -1592,6 +1592,15 @@ components:
         timestamp:
           $ref: '#/components/schemas/Timestamp'
           description: Deadline of the last executed tick on the answering node, read together with the state above; 0 before the first tick. Comparable across nodes.
+        max_leverage:
+          type: array
+          description: The account's own max leverage per perp market, as set with `setMaxLeverage`. Opening on a market uses the lower of it and the market's `max_leverage`. Markets without a setting are absent.
+          items:
+            type: object
+            required: [orderbook_id, max_leverage]
+            properties:
+              orderbook_id: { $ref: '#/components/schemas/Bytes32' }
+              max_leverage: { type: integer }
 
     BalancesResponse:
       type: object

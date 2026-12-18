@@ -170,6 +170,33 @@ The node rejects the transaction when `size` is zero, when the market is not a p
 
 `GET /v1/clob/triggers/{account}`, `ob_getTriggers` and `pod_triggers` return the parent as `parent_order_id`. The first group order of a trigger has the `order_id` of the trigger. A trigger can fire again while its parent fills. Each later order has the id `keccak256(abi.encode(bytes32 triggerId, uint32 fires))`, where `fires` is the number of earlier fires.
 
+### Account max leverage
+
+`setMaxLeverage` sets your own max leverage on one perp market. Each perp market has a `max_leverage`, and `leverage` must be from 1 to that value. Your setting can only lower the leverage that the market allows.
+
+The setting applies at the start of the batch that includes it, before that batch matches orders. From then on, an order that opens or grows your position on that market needs an initial margin of `1 / leverage` times its notional. Orders that reduce or close the position are not limited. For example, take an account with 100 USD of equity and no other positions. With a setting of 5, it can hold at most 500 USD of notional on that market.
+
+If you already hold a position on the market, the node restates the `margin` of the position at the new rate. The `leverage` of the position changes with it. Maintenance margin, liquidation and the withdrawable balance keep the market's rate. Thus a lower setting does not make a position liquidatable, and it does not lock more of your balance.
+
+There is no call that removes the setting. To lift the cap, set `leverage` to the market's `max_leverage`. The setting is a fixed number. If the market's `max_leverage` rises later, your limit stays at the value that you set.
+
+Settings are not ordered by nonce. When several settings for one market run, the last one to run stays.
+
+You can send `setMaxLeverage` on its own, as a `submitBatch` sub-intent, inside `delegated`, and as a [multisig inner call](multisig.md#inner-calls).
+
+#### Your current setting
+
+An applied setting has no event. Read it from the `max_leverage` list of `GET /v1/clob/positions/{account}` or `ob_getPositions`. Each entry has an `orderbook_id` and a `max_leverage`. A market where you never sent a setting is absent from the list.
+
+#### Refusals
+
+The node rejects the transaction when:
+
+- the market is not a perp market: `max leverage applies to perp markets only`
+- `leverage` is 0 or above the market's `max_leverage`: `leverage <n> outside 1..=<max>`
+
+When the batch executes, the node can refuse a setting for other reasons. The refusal arrives on `pod_orders_v2` as a `leverage_reject` event. In the event, `n` is the nonce of your transaction, `lev` is the leverage that you asked for, and `code` and `why` give the reason. You keep your previous setting. For example, a setting from an account that has no balance on the orderbook gets `unspecified`.
+
 ### Transfers between accounts
 
 `transfer` moves `amount` of `token` from the signer's balance to another account's balance. Both sides are accounts on Pod, so the funds stay on the network and the recipient can trade them immediately.
@@ -423,6 +450,26 @@ contract Orderbook {
         uint128 deadline
     ) public {}
 
+    // --- Account settings (perp markets only) ---
+
+    /**
+     * @notice Sets the caller's own max leverage on a perp market. See
+     *         "Account max leverage" above.
+     * @dev Rejected before attestation on a spot market, or when `leverage` is
+     *      outside 1 to the market's `max_leverage`. Applies at the start of
+     *      the batch that includes it, and limits only orders that open or grow
+     *      a position. There is no unset. To lift the cap, set the market's
+     *      `max_leverage`.
+     * @param orderbookId The unique identifier of the perp market.
+     * @param leverage The new max leverage, from 1 to the market's `max_leverage`.
+     * @param deadline The latest batch this intent may be included in, in microseconds. Must be a multiple of the market's `auction_interval`.
+     */
+    function setMaxLeverage(
+        bytes32 orderbookId,
+        uint32 leverage,
+        uint128 deadline
+    ) public {}
+
     // --- TP/SL triggers (perp markets only) ---
 
     /**
@@ -534,7 +581,7 @@ contract Orderbook {
      * @dev Each `inner[i]` is the full ABI-encoded calldata of one of the other
      *      single-intent functions on this contract — `submitOrder`, `cancel`,
      *      `update`, `submitTrigger`, `submitOrderTrigger`, `cancelTrigger`,
-     *      `updateTrigger`, or `transfer`. The whole envelope is atomic: it lands in a
+     *      `updateTrigger`, `setMaxLeverage`, or `transfer`. The whole envelope is atomic: it lands in a
      *      single auction tick, so every sub-intent must carry the **same**
      *      `deadline`. Constraints (enforced at validation):
      *      - 1 to 64 sub-intents (the cap is configurable by the operator).
