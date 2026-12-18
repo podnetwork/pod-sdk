@@ -176,6 +176,8 @@ The triggers above are tied to the position, so they can also close a position t
 
 The examples below extend the ones above. Add the `submitOrderTrigger` signature to the ABI, and replace the two trigger encodings.
 
+The stop-loss here is not `ioc`, unlike the one above. When an `ioc` order from a tied trigger does not fill, the size that the trigger fired is spent. That part of the position then has no stop. A stop-loss order that rests can still fill when the price comes back to its limit.
+
 {% tabs %}
 {% tab title="TypeScript (ethers.js)" %}
 ```typescript
@@ -194,7 +196,7 @@ const takeProfit = orderbook.interface.encodeFunctionData("submitOrderTrigger", 
 
 const stopLoss = orderbook.interface.encodeFunctionData("submitOrderTrigger", [
   nvdaPerpId, ENTRY, -size, ethers.parseEther("114"), ethers.parseEther("120"),
-  1 /* StopLoss */, deadline, ttl, true /* ioc */,
+  1 /* StopLoss */, deadline, ttl, false /* ioc */,
 ]);
 
 const tx = await orderbook.submitBatch([entry, takeProfit, stopLoss]);
@@ -232,7 +234,7 @@ let stop_loss = Orderbook::submitOrderTriggerCall {
     limitPrice: U256::from(114) * one_e18,
     triggerPrice: U256::from(120) * one_e18,
     triggerType: Orderbook::TriggerType::StopLoss,
-    deadline, ttl, ioc: true,
+    deadline, ttl, ioc: false,
 }.abi_encode();
 
 let tx = orderbook
