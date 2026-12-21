@@ -76,6 +76,12 @@ describe("decodeMarketDynamics", () => {
     expect(m.bestAsk).toBeUndefined();
     expect(m.mid).toBeUndefined();
   });
+
+  it("passes through whether the oracle price comes from the book", () => {
+    expect(decodeMarketDynamics(stats({ internal: true })).internal).toBe(true);
+    expect(decodeMarketDynamics(stats({ internal: false })).internal).toBe(false);
+    expect(decodeMarketDynamics(stats({})).internal).toBeUndefined();
+  });
 });
 
 describe("decodePositions", () => {
@@ -107,5 +113,23 @@ describe("decodePositions", () => {
       unrealizedPnl: 5n, realizedPnl: -6n,
     });
     expect(p).not.toHaveProperty("token");
+  });
+
+  it("decodes a perp entry's base symbol", () => {
+    const w: WirePositionsSnapshot = {
+      positions: [{
+        kind: "perp",
+        orderbook_id: "0x0000000000000000000000000000000000000000000000000000000000000007",
+        base_symbol: "NVDA",
+        side: "short",
+        size: "-2",
+        notional: "0x0", entry_price: "0x0", mark_price: "0x0", margin: "0x0", leverage: "0x0",
+        funding_accrued: "0", entry_funding: "0", liquidation_price: "0x0", unrealized_pnl: "0", realized_pnl: "0",
+      }],
+      total_unrealized_pnl: "0", total_realized_pnl: "0", perps_equity: "0",
+      account_value: "0", cash: "0", withdrawable_cash: "0x0", net_deposits: "0",
+    };
+    const [p] = decodePositions(w).positions;
+    expect(p).toMatchObject({ kind: "perp", baseSymbol: "NVDA", side: "short", size: -2n });
   });
 });

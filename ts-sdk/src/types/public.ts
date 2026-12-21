@@ -222,6 +222,8 @@ export interface Market {
   mid?: bigint;
   // --- perpetual-only dynamics ---
   oraclePrice?: bigint;
+  /** `oraclePrice` comes from this market's own book because every oracle source was stale. */
+  internal?: boolean;
   markPrice?: bigint;
   fundingRate?: bigint;
   fundingIndex?: bigint;
@@ -342,6 +344,7 @@ export interface SpotPosition extends SpotHolding {
 export interface PerpPosition {
   kind: "perp";
   orderbookId: MarketId;
+  baseSymbol?: string;
   side: "long" | "short";
   size: bigint; // signed
   notional: bigint;

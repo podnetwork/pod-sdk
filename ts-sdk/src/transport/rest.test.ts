@@ -181,3 +181,40 @@ describe("PodRestClient.candles", () => {
     expect(page.bars.map((b) => b.markPrice)).toEqual([undefined, 0x70n]);
   });
 });
+
+describe("PodRestClient query parameters", () => {
+  const served = (body: unknown) => {
+    let url = "";
+    const rest = new PodRestClient({
+      restUrl: "http://node.test/v1",
+      fetch: ((u: string) => {
+        url = u;
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      }) as unknown as typeof fetch,
+    });
+    return { rest, url: () => new URL(url) };
+  };
+  const BOOK = `0x${"00".repeat(31)}07` as const;
+
+  it("filters orders by status and orderbook", async () => {
+    const { rest, url } = served({ orders: [], next_cursor: null, total_count: 0, solution_now: 1 });
+    await rest.orders("0xa1" as never, { status: "active", orderbook: BOOK, limit: 5, cursor: "c" });
+    expect(Object.fromEntries(url().searchParams)).toEqual({ limit: "5", cursor: "c", status: "active", orderbook: BOOK });
+  });
+
+  it("sends neither filter when the query has none", async () => {
+    const { rest, url } = served({ orders: [], next_cursor: null, total_count: 0, solution_now: 1 });
+    await rest.orders("0xa1" as never);
+    expect([...url().searchParams.keys()]).toEqual([]);
+  });
+
+  it("asks for an orderbook to a depth", async () => {
+    const book = { orderbook_id: BOOK, buys: {}, sells: {}, buys_count: 0, sells_count: 0, grouping_precision: "0", timestamp: 1_000, new_orders_count: 0 };
+    const { rest, url } = served(book);
+    await rest.orderbook(BOOK, 2_000, 10);
+    expect(url().pathname).toBe(`/v1/clob/orderbook/${BOOK}`);
+    expect(Object.fromEntries(url().searchParams)).toEqual({ timestamp: "2000", depth: "10" });
+    await rest.orderbook(BOOK);
+    expect([...url().searchParams.keys()]).toEqual([]);
+  });
+});
