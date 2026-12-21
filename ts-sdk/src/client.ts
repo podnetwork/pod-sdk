@@ -1,5 +1,5 @@
 import type {
-  ActivityQuery, Address, BackstopTransfer, Balances, Bar, BridgeConfig, Market,
+  ActivityQuery, Address, BackstopTransfer, Balances, Bar, BridgeConfig, Hash, Market,
   MarketId, PositionsSnapshot, Resolution, Status, TimeRange, Trigger, TriggersQuery, TxExplorer,
   OrdersQuery, Withdrawal,
 } from "./types/public.js";
@@ -19,6 +19,7 @@ import { CandleSeries, candleTailFrom, fetchCandleHistory } from "./sync/candles
 import { OrderHistory } from "./sync/orders.js";
 import { ActivityHistory, type ActivityView } from "./sync/activity.js";
 import { enrichPositions } from "./sync/positions-live.js";
+import { fetchPositionSummary, type PositionEnd, type PositionSummary } from "./sync/position-summary.js";
 import { fetchPnlHistory, streamPnlHistory, PnlHistoryCache, type PnlHistory, type PnlHistoryChunk, type PnlHistoryQuery } from "./sync/pnl-history.js";
 
 export interface PodTradeClientOptions {
@@ -297,6 +298,27 @@ export class PodTradeClient {
   /** Per-account cache of fills and ticks, shared by every window size and
    * refresh; only uncovered ranges are fetched again. */
   private readonly pnlCaches = new Map<Address, PnlHistoryCache>();
+
+  /**
+   * The position `end` names — the one an order closed, or the one open in a market —
+   * read from the account's activity up to `maxPages` pages of 2000 rows back (see
+   * `positionSummaryOf`). Undefined when its first fill is further back than that, or
+   * there is no such position. A closed one no longer changes, so a found answer is
+   * kept; a miss or a failed read is asked again, as the close may not be indexed yet.
+   * An open one is read afresh, as its next fill changes it.
+   */
+  positionSummary(account: Address, end: PositionEnd, maxPages?: number): Promise<PositionSummary | undefined> {
+    if (!("closeOrderId" in end)) return fetchPositionSummary(this.ctx.rest, account, end, maxPages);
+    const key = `${account.toLowerCase()}:${end.closeOrderId.toLowerCase()}:${maxPages ?? ""}`;
+    let p = this.closedPositions.get(key);
+    if (!p) {
+      p = fetchPositionSummary(this.ctx.rest, account, end, maxPages);
+      p.then((s) => { if (!s) this.closedPositions.delete(key); }, () => this.closedPositions.delete(key));
+      this.closedPositions.set(key, p);
+    }
+    return p;
+  }
+  private readonly closedPositions = new Map<string, Promise<PositionSummary | undefined>>();
 
   private pnlDeps(method: string, account: Address) {
     if (!this.rpcUrl) throw new Error(`PodTradeClient.${method} requires \`rpcUrl\` in the client options`);
