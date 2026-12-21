@@ -67,7 +67,7 @@ Combinations are checked when the intent is validated:
 
 The `flags` overload can only be decoded by nodes that ship it, so a client that must also work against a network running an older build can keep emitting the deprecated `bool, bool` form — it is accepted unchanged, and it simply cannot request post-only.
 
-`submitTrigger` still takes `bool reduceOnly, bool ioc` and has no `flags` argument, so a trigger's synthetic order cannot be post-only.
+`submitTrigger` still takes `bool reduceOnly, bool ioc` and has no `flags` argument, so a trigger's synthetic order cannot be post-only. `submitOrderTrigger` takes only `bool ioc`, so its orders cannot be post-only either.
 {% endhint %}
 
 ### Post-only orders
@@ -89,16 +89,113 @@ What that means in practice:
 
 ### Moving an order's end
 
-`updateV2` is `update` plus a `ttl`, so one call can reprice or resize an order and move its end. The end may move later or earlier. `ttl` is read like `submitOrder`'s: below ten years (in microseconds) it is a duration from the batch that includes the update, otherwise an absolute timestamp; `0` keeps the order's end.
+`updateV2` is `update` plus a `ttl`, so one call can reprice or resize an order and move its end. The end may move later or earlier. The `ttl` value sets the new end:
+
+* `0` keeps the order's current end. The update then acts like `update`: it changes only the price and the size.
+* A value below ten years, in microseconds, is a duration from the batch that includes the update.
+* A larger value is an absolute timestamp, in microseconds.
 
 Queue place follows the rule for `update`: an update that only moves the end, or moves it and decreases the size, keeps the order's place; a price change or a size increase sends it to the back of its level.
 
-An update that moves the end is refused, and the order left as it was, when:
-
-- the network has not activated `updateV2` yet: `updateV2 is not active yet`;
-- the new end is less than one `auction_interval` after the batch that includes the update: `Order TTL is too short`.
+An update that moves the end is refused, and the order left as it was, when the new end is less than one `auction_interval` after the batch that includes the update: `Order TTL is too short`.
 
 The refusal reaches `pod_orders_v2` and `pod_activity` as a `modify_reject` with code `unspecified` and the message in `why`. When an update moves the end, the `modify` event of `pod_orders_v2` and `pod_activity`, the activity history, and the `modified` update of `pod_orders` carry the new end.
+
+### Triggers tied to an order
+
+`submitOrderTrigger` arms a take-profit or a stop-loss that is tied to one of your orders on a perp market. That order is the parent. Use tied triggers as the exits of an entry order. They never close more than the entry filled, also when you already hold a position on the same market.
+
+The parent and its tied triggers form a group. The orders that the triggers place when they fire are the group orders. The group has a budget: the size that the parent filled, less the size that the group orders filled.
+
+#### Parent order
+
+The parent must be an order that you placed, on the same orderbook and on the opposite side of the trigger. It must rest on the book, or arrive in the same batch as the trigger. An immediate-or-cancel order can be a parent if it arrives in the same batch. To tie a trigger to an order that already rests, pass its `order_id`. Earlier fills of that order count. In a `submitBatch`, you can pass the position of the parent instead (see [Batch envelope](#batch-envelope)).
+
+#### Size and budget
+
+A tied trigger is always reduce-only. The `size` that you send is the most that the trigger can close of the parent's fills. When the trigger fires, it closes the part of those fills that it did not close yet, up to the budget. If the parent still rests, the trigger stays armed with the `size` that is left. `updateTrigger` sets the size that is left, not the total. For example, a trigger of 5 fires 2 and has 3 left. If you then update it with size 5 while the parent rests, it can close 7 in total.
+
+Only a fill of a group order uses the budget, so a take-profit order that rests without a fill does not reduce the stop-loss. When a group order fills, the other group orders shrink to the budget that is left. The armed triggers shrink too, once the parent left the book.
+
+#### Minimum order value
+
+A new tied trigger must reach the minimum order value. Its value is the size times the limit price. Fills can later take a tied trigger or a group order below the minimum. It still works, and you can still change its price or make it larger, also if the new value stays below the minimum.
+
+An update is refused when the new value is below the minimum and one of these is true:
+
+- The value before the update was at or above the minimum.
+- The update makes the size smaller.
+
+If you raise the value to the minimum or above, you cannot take it back below.
+
+#### When triggers are removed
+
+A parent leaves the book when it fills in full, when you cancel it, or when it expires. These events remove tied triggers and group orders:
+
+| Event | Result |
+| --- | --- |
+| The parent leaves the book without a fill. | Its triggers are removed. |
+| The parent leaves the book after a fill. | Each trigger stays for the part of the fills that it did not close yet, up to the budget. |
+| The budget reaches zero after the parent left the book. | The triggers and the group orders are removed. |
+| Your position closes or changes side. | The group orders are removed. Triggers whose parent left the book are removed too, unless a fill of the parent opened the new position. Triggers whose parent still rests stay armed. |
+
+{% hint style="warning" %}
+A stop-loss does not carry over to your next position. If you close the position after the parent left the book, its tied triggers are removed. Send new triggers with the next entry.
+{% endhint %}
+
+If you close only a part of your position yourself, the budget does not change. The exits can then close a part of an older position, up to the budget. They never flip your position.
+
+Example: you are long 5. You send a buy of 10 with a take-profit and a stop-loss of 10 each.
+
+1. The buy fills 4. You are long 9.
+2. The stop-loss fires and its order sells 4. You are long 5, and the stop-loss has 6 left.
+3. The buy fills its last 6 and leaves the book. You are long 11, and both triggers have size 6.
+4. The take-profit fires and its order sells 6. The stop-loss is removed, and you keep your long 5.
+
+#### Refusals
+
+The node rejects the transaction when `size` is zero, when the market is not a perp market, or when `parentOrder` is below 2^32 outside a `submitBatch`. If such a trigger is part of a `submitBatch`, the node rejects the whole batch, the entry order included. Other refusals happen when the batch executes. They arrive as events on `pod_orders_v2`, and the other calls of a `submitBatch` still execute:
+
+| Case | Event | `code` |
+| --- | --- | --- |
+| The parent is not one of your orders on this orderbook, or it already left the book. | `trigger_reject` | `trigger_parent_not_found` |
+| The trigger is on the same side as the parent. | `trigger_reject` | `trigger_parent_same_side` |
+| `updateTrigger` sets the size to zero. | `trigger_modify_reject` | `trigger_attached_size_zero` |
+| `updateTrigger` sets a size above the budget after the parent left the book. | `trigger_modify_reject` | `group_order_above_budget` |
+| `update` grows a group order above the budget. | `modify_reject` | `group_order_above_budget` |
+| `updateTrigger` breaks the rule for the [minimum order value](#minimum-order-value). The node usually rejects the transaction before this. | `trigger_modify_reject` | `notional_below_minimum` |
+| `update` of a group order breaks the same rule. | `modify_reject` | `notional_below_minimum` |
+
+#### Order ids
+
+`GET /v1/clob/triggers/{account}`, `ob_getTriggers` and `pod_triggers` return the parent as `parent_order_id`. The first group order of a trigger has the `order_id` of the trigger. A trigger can fire again while its parent fills. Each later order has the id `keccak256(abi.encode(bytes32 triggerId, uint32 fires))`, where `fires` is the number of earlier fires.
+
+### Account max leverage
+
+`setMaxLeverage` sets your own max leverage on one perp market. Each perp market has a `max_leverage`, and `leverage` must be from 1 to that value. Your setting can only lower the leverage that the market allows.
+
+The setting applies at the start of the batch that includes it, before that batch matches orders. From then on, an order that opens or grows your position on that market needs an initial margin of `1 / leverage` times its notional. Orders that reduce or close the position are not limited. For example, take an account with 100 USD of equity and no other positions. With a setting of 5, it can hold at most 500 USD of notional on that market.
+
+If you already hold a position on the market, the node restates the `margin` of the position at the new rate. The `leverage` of the position changes with it. Maintenance margin, liquidation and the withdrawable balance keep the market's rate. Thus a lower setting does not make a position liquidatable, and it does not lock more of your balance.
+
+There is no call that removes the setting. To lift the cap, set `leverage` to the market's `max_leverage`. The setting is a fixed number. If the market's `max_leverage` rises later, your limit stays at the value that you set.
+
+Settings are not ordered by nonce. When several settings for one market run, the last one to run stays.
+
+You can send `setMaxLeverage` on its own, as a `submitBatch` sub-intent, inside `delegated`, and as a [multisig inner call](multisig.md#inner-calls).
+
+#### Your current setting
+
+An applied setting has no event. Read it from the `max_leverage` list of `GET /v1/clob/positions/{account}` or `ob_getPositions`. Each entry has an `orderbook_id` and a `max_leverage`. A market where you never sent a setting is absent from the list.
+
+#### Refusals
+
+The node rejects the transaction when:
+
+- the market is not a perp market: `max leverage applies to perp markets only`
+- `leverage` is 0 or above the market's `max_leverage`: `leverage <n> outside 1..=<max>`
+
+When the batch executes, the node can refuse a setting for other reasons. The refusal arrives on `pod_orders_v2` as a `leverage_reject` event. In the event, `n` is the nonce of your transaction, `lev` is the leverage that you asked for, and `code` and `why` give the reason. You keep your previous setting. For example, a setting from an account that has no balance on the orderbook gets `unspecified`.
 
 ### Transfers between accounts
 
@@ -142,7 +239,9 @@ All three mean **nothing moved on either side**. The nonce is spent either way, 
 
 ### Batch envelope
 
-`submitBatch` packs several single-intent calls (1–64) into a single signed transaction that lands atomically in one auction tick. Each entry in `inner` is the full ABI-encoded calldata of a single-intent function on **this** precompile (`submitOrder`, `cancel`, `update`, `submitTrigger`, `transfer`, …) — encoded exactly as a standalone call, including its 4-byte selector. Every sub-intent **must carry the same `deadline`** (the uniform-deadline invariant), and nested batches are rejected. For the full rules and a worked example, see [Submit a batch order](../guides/submit-a-batch-order.md).
+`submitBatch` packs several single-intent calls (1–64) into a single signed transaction that lands atomically in one auction tick. Each entry in `inner` is the full ABI-encoded calldata of a single-intent function on **this** precompile (`submitOrder`, `cancel`, `update`, `submitTrigger`, `submitOrderTrigger`, `transfer`, …) — encoded exactly as a standalone call, including its 4-byte selector. Every sub-intent **must carry the same `deadline`** (the uniform-deadline invariant), and nested batches are rejected. For the full rules and a worked example, see [Submit a batch order](../guides/submit-a-batch-order.md).
+
+A `submitOrderTrigger` sub-intent can name its parent by position: a `parentOrder` below 2^32 names the sub-intent at that position of the same batch. That sub-intent must be a `submitOrder` on the same orderbook, or the batch is rejected. You then do not have to know the nonce before you sign. See [Tie the triggers to the entry order](../guides/submit-a-batch-order.md#tie-the-triggers-to-the-entry-order).
 
 ### Delegation envelope
 
@@ -160,7 +259,7 @@ Markets are created, halted, settled, re-pointed at their price feeds and handed
 | `disableMarket(orderbookId, deadline, disableAt)` | Schedules a halt. `disableAt` must be tick-aligned and at least the network's minimum notice past `deadline`. Until it, the book trades normally so users can exit; from that tick the market is `disabled` and **every** intent on it is refused. Resting orders and positions stay where they are, and the oracle price of the halt tick is captured as the settlement price. |
 | `settleMarket(orderbookId, deadline)` | Closes a `disabled` market: every resting order is refunded and every position closed at the captured settlement price. The market stays listed as `settled` for history. Disable to settle is one-way; a "revived" market is a new `createMarket`. |
 | `updateMarketOracle(orderbookId, deadline, oracleSpec, midSources)` | Rebinds the feeds of an `active` or `pending` market without touching orders or positions. `oracleSpec` is the comma-separated `<source>/<asset>` list with the first entry primary; empty is legal only for spot. A perp created against a feed that never served a price stays `pending` until this call points it at one. |
-| `transferMarket(orderbookId, deadline, newOwner)` | Makes `newOwner` the market's owner, keeping its id, orders and positions. `newOwner` must be a non-zero address on the market-admin allowlist, so a market cannot be handed to an address that could not manage it. There is no accept step: the new owner does not sign anything. Any status can be transferred, including `disabled` (the new owner then settles it). Networks enable this call separately; before that it is rejected with `transferMarket is not active yet`. |
+| `transferMarket(orderbookId, deadline, newOwner)` | Makes `newOwner` the market's owner, keeping its id, orders and positions. `newOwner` must be a non-zero address on the market-admin allowlist, so a market cannot be handed to an address that could not manage it. There is no accept step: the new owner does not sign anything. Any status can be transferred, including `disabled` (the new owner then settles it). |
 
 `GET /v1/clob/markets` reports every market with its `owner`, its lifecycle `status` (`pending`, `active`, `disabled`, `settled`), plus `live_at_us`, `disable_at_us` and `settlement_price` when they apply, so a client can hide a halted book or warn users during a notice window.
 
@@ -194,6 +293,8 @@ contract Orderbook {
     //        order it already produced) at the end of the batch in which the
     //        bidder's position on the pair reaches size 0; on spot markets it
     //        cancels the armed trigger when the bidder's base-asset holdings hit 0.
+    //        A `submitOrderTrigger` trigger reports Asset, but it stays armed while
+    //        its parent order rests.
     //        (Renamed from `Position`; same ABI value — older nodes report it as
     //        `position` in RPC responses.)
     enum TriggerGrouping { None, Asset }
@@ -349,6 +450,26 @@ contract Orderbook {
         uint128 deadline
     ) public {}
 
+    // --- Account settings (perp markets only) ---
+
+    /**
+     * @notice Sets the caller's own max leverage on a perp market. See
+     *         "Account max leverage" above.
+     * @dev Rejected before attestation on a spot market, or when `leverage` is
+     *      outside 1 to the market's `max_leverage`. Applies at the start of
+     *      the batch that includes it, and limits only orders that open or grow
+     *      a position. There is no unset. To lift the cap, set the market's
+     *      `max_leverage`.
+     * @param orderbookId The unique identifier of the perp market.
+     * @param leverage The new max leverage, from 1 to the market's `max_leverage`.
+     * @param deadline The latest batch this intent may be included in, in microseconds. Must be a multiple of the market's `auction_interval`.
+     */
+    function setMaxLeverage(
+        bytes32 orderbookId,
+        uint32 leverage,
+        uint128 deadline
+    ) public {}
+
     // --- TP/SL triggers (perp markets only) ---
 
     /**
@@ -392,6 +513,34 @@ contract Orderbook {
     ) public {}
 
     /**
+     * @notice Arms a take-profit / stop-loss trigger tied to an order of the
+     *         caller, its parent. See "Triggers tied to an order" above.
+     * @dev Perp markets only. Always reduce-only, on the other side of the parent.
+     * @param orderbookId The unique identifier of the perp market.
+     * @param parentOrder The `order_id` of the parent. Inside a `submitBatch`, a value
+     *        below 2^32 names the `submitOrder` sub-intent at that position.
+     * @param size The signed base amount: the most the trigger can close of the parent's fills.
+     *        Opposite in sign to the parent's size. Must be non-zero.
+     * @param limitPrice The limit price of the order produced when the trigger fires.
+     * @param triggerPrice The mark-price threshold that fires the trigger.
+     * @param triggerType TakeProfit or StopLoss.
+     * @param deadline The latest batch this intent may be included in, in microseconds. Must be a multiple of the market's `auction_interval`.
+     * @param ttl The "Time To Live" duration in microseconds; how long the armed trigger remains active.
+     * @param ioc If true, the order produced when the trigger fires is Immediate-Or-Cancel.
+     */
+    function submitOrderTrigger(
+        bytes32 orderbookId,
+        bytes32 parentOrder,
+        int256 size,
+        uint256 limitPrice,
+        uint256 triggerPrice,
+        TriggerType triggerType,
+        uint128 deadline,
+        uint128 ttl,
+        bool ioc
+    ) public {}
+
+    /**
      * @notice Cancels an armed trigger.
      * @param orderbookId The unique identifier of the market the trigger belongs to.
      * @param triggerOrder The `order_id` of the trigger to cancel — the computed
@@ -431,8 +580,8 @@ contract Orderbook {
      * @notice Carries multiple single-intent calls in one signed transaction.
      * @dev Each `inner[i]` is the full ABI-encoded calldata of one of the other
      *      single-intent functions on this contract — `submitOrder`, `cancel`,
-     *      `update`, `submitTrigger`, `cancelTrigger`, `updateTrigger`, or
-     *      `transfer`. The whole envelope is atomic: it lands in a
+     *      `update`, `submitTrigger`, `submitOrderTrigger`, `cancelTrigger`,
+     *      `updateTrigger`, `setMaxLeverage`, or `transfer`. The whole envelope is atomic: it lands in a
      *      single auction tick, so every sub-intent must carry the **same**
      *      `deadline`. Constraints (enforced at validation):
      *      - 1 to 64 sub-intents (the cap is configurable by the operator).

@@ -181,7 +181,7 @@ When Pod refuses a call, the nonce of the multisig does not change and the inner
 
 | `to` | `data` | Result |
 | --- | --- | --- |
-| Orderbook `0x50d0…0002` | `submitOrder` (both forms), `cancel`, `update`, `submitTrigger`, `cancelTrigger`, `updateTrigger`, `setMaxLeverage`, `transfer`, or `submitBatch` of these | intents of the multisig, in the batch that runs the call |
+| Orderbook `0x50d0…0002` | `submitOrder` (both forms), `cancel`, `update`, `submitTrigger`, `submitOrderTrigger`, `cancelTrigger`, `updateTrigger`, `setMaxLeverage`, `transfer`, or `submitBatch` of these | intents of the multisig, in the batch that runs the call |
 | Orderbook `0x50d0…0002` | `createMarket`, `createMarketV2`, `disableMarket`, `settleMarket`, `updateMarketOracle`, `transferMarket` | a market action that the multisig signs (see [Market admin](#market-admin)) |
 | Bridge `0x50d0…0001` | `withdraw` | a withdrawal from the balance of the multisig (see [Withdrawals](#withdrawals)) |
 | The address of the multisig | `addOwnerWithThreshold`, `removeOwner`, `swapOwner`, `changeThreshold` | a change of members or threshold (see [Member changes](#member-changes)) |

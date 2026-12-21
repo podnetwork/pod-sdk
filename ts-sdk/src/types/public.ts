@@ -48,6 +48,7 @@ export type RejectCode =
   | "wrong_pair" | "engine_managed_order" | "price_above_maximum" | "price_off_tick"
   | "market_order_must_be_ioc" | "size_above_maximum" | "size_off_lot"
   | "notional_overflow" | "notional_above_cap" | "unspecified"
+  | "trigger_parent_not_found" | "trigger_parent_same_side" | "trigger_attached_size_zero" | "group_order_above_budget"
   | (string & {});
 
 /**
@@ -391,6 +392,9 @@ export interface Trigger {
   deadlineMs: number;
   /** TTL expiry (ms). Undefined when the trigger never expires. */
   endMs?: number;
+  /** The order this trigger is tied to (`submitOrderTrigger`), kept after that order leaves the
+   * book. Undefined for a trigger tied to the position. */
+  parentOrderId?: Hash;
 }
 
 export interface BackstopTransfer {

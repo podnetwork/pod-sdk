@@ -10,7 +10,7 @@
 //  - `createDelegatedWallet` (./delegation.js): custody of the ephemeral
 //    trading key, closed over — see the invariant there.
 
-import { decodeAbiParameters, encodeAbiParameters, encodeFunctionData, keccak256, parseAbi } from "viem";
+import { decodeAbiParameters, encodeAbiParameters, encodeFunctionData, keccak256, numberToHex, parseAbi } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import type { Address, Hash, Hex, MarketId } from "../types/public.js";
 import { rpc, tryRpc } from "../transport/jsonrpc.js";
@@ -32,6 +32,7 @@ const CLOB_ABI = parseAbi([
   "function updateV2(bytes32 orderbookId, bytes32 updatedOrder, uint256 newSize, uint256 newPrice, uint128 deadline, uint128 ttl)",
   // TriggerType { TakeProfit=0, StopLoss=1 } ; TriggerGrouping { None=0, Position=1 }
   "function submitTrigger(bytes32 orderbookId, int256 size, uint256 limitPrice, uint256 triggerPrice, uint8 triggerType, uint8 grouping, uint128 deadline, uint128 ttl, bool reduceOnly, bool ioc)",
+  "function submitOrderTrigger(bytes32 orderbookId, bytes32 parentOrder, int256 size, uint256 limitPrice, uint256 triggerPrice, uint8 triggerType, uint128 deadline, uint128 ttl, bool ioc)",
   "function cancelTrigger(bytes32 orderbookId, bytes32 triggerOrder, uint128 deadline)",
   "function updateTrigger(bytes32 orderbookId, bytes32 triggerOrder, int256 newSize, uint256 newLimitPrice, uint256 newTriggerPrice, uint128 deadline)",
   "function submitBatch(bytes[] inner)",
@@ -323,6 +324,15 @@ export interface SubmitTriggerParams {
   limitPrice?: bigint;
   /** A stop loss's slippage bound when `limitPrice` is not given. Default {@link CLOSE_SLIPPAGE_BPS}. */
   slippageBps?: number;
+  /**
+   * Ties the trigger to one of your perp orders (`submitOrderTrigger`): it closes at most what that
+   * order filled, and goes if the order leaves the book unfilled. The order's id, or inside a
+   * `submitBatch` the position of its `submitOrder` leg (0 for the first). A tied trigger is always
+   * reduce-only and takes no `grouping`, so those two are ignored; its `size` must be non-zero.
+   * A batch position only works inside a `submitBatch`: sent alone, the node rejects the transaction.
+   * On a spot market the node rejects it too, and inside a batch the entry with it.
+   */
+  parentOrder?: Hash | number;
   /** "position" (default) auto-cancels with the position; "none" is standalone. */
   grouping?: "none" | "position";
   reduceOnly?: boolean; // default true
@@ -348,23 +358,32 @@ export function buildSubmitTrigger(p: SubmitTriggerParams): PodTxRequest {
   const deadline = alignDeadline(us(p.deadline, nowUs + FAR_US), interval);
   // ttl as a RELATIVE duration (< deadline ⇒ the CLOB reads it relative to the deadline).
   const ttl = p.ttlMs !== undefined ? BigInt(Math.trunc(p.ttlMs)) * 1000n : TRIGGER_TTL_US;
-  const data = encodeFunctionData({
-    abi: CLOB_ABI,
-    functionName: "submitTrigger",
-    args: [
-      p.orderbookId,
-      signedSize,
-      limitPrice,
-      triggerPrice,
-      p.triggerType === "stop_loss" ? 1 : 0, // TriggerType
-      (p.grouping ?? "position") === "position" ? 1 : 0, // TriggerGrouping
-      deadline,
-      ttl,
-      p.reduceOnly ?? true,
-      p.ioc ?? (p.triggerType === "stop_loss" && p.limitPrice === undefined),
-    ],
-  }) as Hex;
+  const triggerType = p.triggerType === "stop_loss" ? 1 : 0; // TriggerType
+  const ioc = p.ioc ?? (p.triggerType === "stop_loss" && p.limitPrice === undefined);
+  const data = (p.parentOrder === undefined
+    ? encodeFunctionData({
+      abi: CLOB_ABI,
+      functionName: "submitTrigger",
+      args: [
+        p.orderbookId, signedSize, limitPrice, triggerPrice, triggerType,
+        (p.grouping ?? "position") === "position" ? 1 : 0, // TriggerGrouping
+        deadline, ttl, p.reduceOnly ?? true, ioc,
+      ],
+    })
+    : encodeFunctionData({
+      abi: CLOB_ABI,
+      functionName: "submitOrderTrigger",
+      args: [p.orderbookId, parentRef(p.parentOrder, signedSize), signedSize, limitPrice, triggerPrice, triggerType, deadline, ttl, ioc],
+    })) as Hex;
   return { to: CLOB_ADDRESS, data, value: 0n, type: "eip1559", maxPriorityFeePerGas: 0n, gas: 1_000_000n };
+}
+
+/** The node rejects a zero-size tied trigger, and in a batch the entry with it, so fail here instead. */
+function parentRef(parent: Hash | number, size: bigint): Hex {
+  if (size === 0n) throw new RangeError("a trigger tied to an order needs a non-zero size");
+  if (typeof parent === "string") return parent;
+  if (!Number.isInteger(parent) || parent < 0 || parent >= 64) throw new RangeError(`batch position must be 0–63, got ${parent}`);
+  return numberToHex(parent, { size: 32 });
 }
 
 export function buildCancelTrigger(
@@ -387,7 +406,10 @@ export interface UpdateTriggerParams {
   orderbookId: MarketId;
   triggerOrderId: Hash;
   side: "buy" | "sell"; // sign of newSize; grouping can't change via update
-  size: bigint; // magnitude
+  /** Magnitude. For a trigger tied to an order it is the size left to close, not the total, and not
+   * 0 (`trigger_attached_size_zero`); once the parent left the book, at most the group's budget
+   * (`group_order_above_budget`). */
+  size: bigint;
   triggerPrice: bigint;
   /** Defaults as {@link SubmitTriggerParams.limitPrice}. */
   limitPrice?: bigint;
@@ -477,7 +499,10 @@ export interface OrderTrigger {
   limitPrice?: bigint;
   /** A stop loss's slippage bound when `limitPrice` is not given. Default {@link CLOSE_SLIPPAGE_BPS}. */
   slippageBps?: number;
-  /** Fraction of the entry size to close, 0..1 (default 1 = whole position). */
+  /** Defaults as {@link SubmitTriggerParams.ioc}. */
+  ioc?: boolean;
+  /** Fraction of the entry size to close, 0..1 (default 1 = whole position; with `tiedToEntry`,
+   * the most it closes of the entry's fills). */
   sizeFraction?: number;
 }
 
@@ -498,6 +523,14 @@ export interface OrderWithTriggersParams {
   deadline?: number; // ms; shared by every leg (default far future)
   orderTtl?: number; // ms
   triggerTtlMs?: number; // ms; armed lifetime (capped ~30d)
+  /**
+   * Tie the TP/SL to the entry order (`submitOrderTrigger`) instead of the position: they close at
+   * most what the entry filled, never an older position, and go if the entry leaves the book
+   * unfilled. Their size can then not be 0. Perp markets only.
+   * Each must reach the market's minimum order value at its limit price (size × limit), or the node
+   * refuses that exit and the entry still goes. A stop's limit lies past its trigger, so check that.
+   */
+  tiedToEntry?: boolean;
 }
 
 /**
@@ -507,7 +540,8 @@ export interface OrderWithTriggersParams {
  *
  * Triggers close the entry position: opposite side, `reduceOnly`,
  * `grouping: "position"` (so a partial fill — and the eventual close — keep the
- * triggers consistent), size = entry size × `sizeFraction`.
+ * triggers consistent), size = entry size × `sizeFraction`. With `tiedToEntry` they are tied to
+ * the entry order instead.
  */
 export function buildOrderWithTriggers(p: OrderWithTriggersParams): PodTxRequest {
   const deadline = p.deadline ?? Date.now() + FAR_MS;
@@ -538,8 +572,10 @@ export function buildOrderWithTriggers(p: OrderWithTriggersParams): PodTxRequest
       triggerPrice: t.triggerPrice,
       limitPrice: t.limitPrice,
       slippageBps: t.slippageBps,
+      ioc: t.ioc,
       grouping: "position",
       reduceOnly: true,
+      parentOrder: p.tiedToEntry ? 0 : undefined, // the entry is leg 0
       tickPrecision: p.tickPrecision,
       lotSize: p.lotSize,
       auctionIntervalUs: p.auctionIntervalUs,

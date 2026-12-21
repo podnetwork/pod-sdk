@@ -3095,7 +3095,7 @@ components:
       description: |
         Whether a trigger (and any synthetic order it produces) is bound to the bidder's exposure on the pair:
         - `none`: standalone — the trigger is removed only by a user cancel, TTL expiry, or its own fire; any synthetic order it produced survives independently
-        - `asset`: exposure-bound — on perp markets the venue removes the armed trigger *and* any resting synthetic order it produced once the bidder's position on the pair reaches size 0; on spot markets, once the bidder's base-asset holdings reach 0
+        - `asset`: exposure-bound — on perp markets the venue removes the armed trigger *and* any resting synthetic order it produced once the bidder's position on the pair reaches size 0; on spot markets, once the bidder's base-asset holdings reach 0. A trigger with a `parent_order_id` stays while that order rests
 
         Omitted from an `Order` response when it is the default `none`.
 
@@ -3840,10 +3840,10 @@ components:
           $ref: '#/components/schemas/Bytes32'
         order_id:
           $ref: '#/components/schemas/Bytes32'
-          description: Identifier of the trigger (and of the synthetic order it produces when it fires).
+          description: Identifier of the trigger, and of the synthetic order it produces when it first fires. A trigger with a `parent_order_id` can fire again, and each later order has the id `keccak256(abi_encode(order_id, fires))`, where `fires` is the number of earlier fires.
         tx_hash:
           $ref: '#/components/schemas/Bytes32'
-          description: Hash of the `submitTrigger` transaction that armed this trigger.
+          description: Hash of the `submitTrigger` or `submitOrderTrigger` transaction that armed this trigger.
         bidder:
           $ref: '#/components/schemas/Address'
         nonce:
@@ -3873,6 +3873,9 @@ components:
         end:
           $ref: '#/components/schemas/Timestamp'
           description: TTL expiry — the trigger is swept once `end < batch_deadline` (microseconds).
+        parent_order_id:
+          $ref: '#/components/schemas/Bytes32'
+          description: The `order_id` of the order this trigger is tied to with `submitOrderTrigger`, kept after that order leaves the book. Omitted for a trigger that is not tied to an order. The Orderbook precompile reference, section "Triggers tied to an order", gives the rules for `size`.
 
     GetTriggersResponse:
       type: object
@@ -4241,6 +4244,10 @@ components:
             **For a delegated order, derive from the delegate's address, not the master's.** The id
             keys on the signer so two delegates of one master cannot collide, whereas `a`/`accts`
             report the *owner*. The two differ exactly when a delegate placed the order.
+
+            The order that a fired trigger produced has the id of the trigger. A trigger tied to an
+            order can fire again, and each later order has the id `keccak256(abi_encode(trigger_id, fires))`,
+            where `fires` is the number of earlier fires.
         tx:
           $ref: '#/components/schemas/Bytes32'
           description: Hash of the creating transaction, or of its parent `submitBatch` envelope. Zero for engine-generated orders.
@@ -4304,14 +4311,14 @@ components:
       description: |
         One transition in a `pod_orders_v2` frame, discriminated by `k`.
 
-        Every event names the order it concerns by exactly one of `o` (an index into this frame's
+        Every event except `leverage_reject` names the order it concerns by exactly one of `o` (an index into this frame's
         `orders`) or `id` (an order resting from an earlier batch, whose owner is `a`). **Ignore
         values of `k` you do not recognise**: new kinds will be added without a new channel version.
       required: [k]
       properties:
         k:
           type: string
-          enum: [new, reject, fill, cancel, cancel_reject, expire, modify, modify_reject]
+          enum: [new, reject, fill, cancel, cancel_reject, expire, modify, modify_reject, trigger_reject, trigger_cancel_reject, trigger_modify_reject, leverage_reject]
           description: |
             - `new` — the order entered the book.
             - `reject` — dropped during execution, never rested; `why` carries the reason.
@@ -4324,6 +4331,21 @@ components:
             - `expire` — removed on reaching its TTL, or an IOC remainder killed in its admission batch.
             - `modify` — a resting order's price, size and/or end changed in place.
             - `modify_reject` — an amendment the engine refused. The order is untouched; `code` says why.
+            - `trigger_reject`: a trigger the engine refused. It never armed.
+            - `trigger_cancel_reject`: a trigger cancel the engine refused. The trigger, if armed, stays armed.
+            - `trigger_modify_reject`: a trigger update the engine refused. The trigger is untouched.
+            - `leverage_reject`: a `setMaxLeverage` the engine refused. The account keeps its previous setting.
+              The event names no order. `n` and `lev` identify the request, and `code` says why. An applied
+              setting has no event. Read it from `max_leverage` in `ob_getPositions`.
+
+            The three trigger events name the trigger by `id` and the requester by `by`, and `code` says why.
+        n:
+          type: integer
+          format: int64
+          description: '`leverage_reject` only: the nonce of the `setMaxLeverage` transaction.'
+        lev:
+          type: integer
+          description: '`leverage_reject` only: the leverage that was asked for.'
         o:
           type: integer
           description: Index into this frame's `orders`. Present when the order was created in this batch.
@@ -4336,32 +4358,45 @@ components:
         why:
           type: string
           description: |
-            On `reject`, why the engine dropped the order. On `modify_reject` and `cancel_reject`, detail the `code`
+            On `reject`, why the engine dropped the order. On the other `*_reject` events, detail the `code`
             cannot carry — the amounts on `insufficient_balance`, `invalid_price` and
             `notional_below_minimum`, the pair on `unknown_market`, the whole reason on
             `unspecified`. Absent for every other code, where it would restate the code.
         by:
           type: integer
           description: |
-            `modify_reject` and `cancel_reject`: index into the frame's `accts` for the account that *asked*, which
+            Every `*_reject` event except `reject`: index into the frame's `accts` for the account that *asked*, which
             is deliberately not `a`. A refusal says nothing about who owns the order, and on
             `not_order_owner` the requester is precisely who does not. Absent when the subscription
             names a single account.
         req_px:
           type: string
-          description: '`modify_reject` only: the price that was asked for, 1e18-scaled decimal. Echoed so a client with several amendments outstanding on one order can tell which this answers.'
+          description: '`modify_reject`: the price that was asked for, 1e18-scaled decimal. `trigger_modify_reject`: the limit price that was asked for. Echoed so a client with several amendments outstanding on one order can tell which this answers.'
         req_sz:
           type: string
-          description: '`modify_reject` only: the size that was asked for, 1e18-scaled decimal, unsigned.'
+          description: '`modify_reject`: the size that was asked for, 1e18-scaled decimal, unsigned. `trigger_modify_reject`: the same, signed.'
+        req_tp:
+          type: string
+          description: '`trigger_modify_reject` only: the trigger price that was asked for, 1e18-scaled decimal.'
         code:
           type: string
           enum: [insufficient_balance, invalid_price, zero_size, notional_below_minimum, unknown_market,
                  order_not_found, not_order_owner, stale_nonce, wrong_pair, engine_managed_order,
                  price_above_maximum, price_off_tick, size_above_maximum, size_off_lot,
                  notional_overflow, notional_above_cap, delegation_expired, post_only_ioc,
-                 post_only_market_order, post_only_would_cross, unspecified]
+                 post_only_market_order, post_only_would_cross, update_superseded, trigger_not_found,
+                 not_trigger_owner, trigger_size_requires_asset_grouping, trigger_side_not_admitted,
+                 trigger_side_flip, market_not_live, bidder_swept, duplicate_trigger,
+                 trigger_reduce_only_unsupported, trigger_ioc_unsupported,
+                 trigger_asset_grouping_native_base, trigger_asset_grouping_requires_reduce_only,
+                 not_included, trigger_ttl_too_long, too_many_armed_triggers, too_many_resting_orders,
+                 network_resting_order_cap, network_armed_trigger_cap, network_open_position_cap,
+                 insufficient_equity_for_orders, insufficient_equity_for_triggers,
+                 trigger_parent_not_found, trigger_parent_same_side, trigger_attached_size_zero,
+                 trigger_attached_requires_perp, group_order_above_budget, leverage_out_of_range,
+                 perp_only, unspecified]
           description: |
-            `modify_reject` and `cancel_reject`: the stable reason identifier — branch on this, not on `why`.
+            Every `*_reject` event except `reject`: the stable reason identifier — branch on this, not on `why`.
             Treat a value you do not recognise as `unspecified`: the set grows as the engine names
             reasons, and `unspecified` itself means it has not named this one yet.
         b:

@@ -112,6 +112,7 @@ const CLOB_TEST_ABI = parseAbi([
   "function update(bytes32 orderbookId, bytes32 updatedOrder, uint256 newSize, uint256 newPrice, address token, uint128 deadline)",
   "function submitTrigger(bytes32 orderbookId, int256 size, uint256 limitPrice, uint256 triggerPrice, uint8 triggerType, uint8 grouping, uint128 deadline, uint128 ttl, bool reduceOnly, bool ioc)",
   "function updateTrigger(bytes32 orderbookId, bytes32 triggerOrder, int256 newSize, uint256 newLimitPrice, uint256 newTriggerPrice, uint128 deadline)",
+  "function submitOrderTrigger(bytes32 orderbookId, bytes32 parentOrder, int256 size, uint256 limitPrice, uint256 triggerPrice, uint8 triggerType, uint128 deadline, uint128 ttl, bool ioc)",
   "function updateV2(bytes32 orderbookId, bytes32 updatedOrder, uint256 newSize, uint256 newPrice, uint128 deadline, uint128 ttl)",
   "function submitBatch(bytes[] inner)",
 ]);
@@ -119,7 +120,7 @@ const CLOB_TEST_ABI = parseAbi([
 /** The `size` a built leg encodes; the amend calls carry the order id before it. */
 const encodedSize = (tx: { data: `0x${string}` }) => {
   const { functionName, args } = decodeFunctionData({ abi: CLOB_TEST_ABI, data: tx.data });
-  return args![functionName === "update" || functionName === "updateTrigger" ? 2 : 1] as bigint;
+  return args![functionName === "update" || functionName === "updateTrigger" || functionName === "submitOrderTrigger" ? 2 : 1] as bigint;
 };
 
 const order = (over: Partial<Parameters<typeof buildSubmitOrder>[0]> = {}) =>
@@ -312,6 +313,57 @@ describe("buildOrderWithTriggers", () => {
     const [, tp, sl] = (args![0] as `0x${string}`[]).map((data) => decodeFunctionData({ abi: CLOB_TEST_ABI, data }).args!);
     expect([tp![2], tp![9]]).toEqual([2n * 10n ** 18n, false]);
     expect([sl![2], sl![9]]).toEqual([95n * 10n ** 16n, true]);
+  });
+
+  it("ties both exits to the entry at position 0 when tiedToEntry", () => {
+    const tx = buildOrderWithTriggers({
+      orderbookId: ORDERBOOK, side: "buy", orderType: "limit", price: 10n ** 18n, size: 3n * LOT, lotSize: LOT,
+      takeProfit: { triggerPrice: 2n * 10n ** 18n }, stopLoss: { triggerPrice: 10n ** 18n },
+      deadline: 1_700_000_000_000, tiedToEntry: true,
+    });
+    const { args } = decodeFunctionData({ abi: CLOB_TEST_ABI, data: tx.data });
+    const [, tp, sl] = (args![0] as `0x${string}`[]).map((data) => decodeFunctionData({ abi: CLOB_TEST_ABI, data }));
+    for (const leg of [tp!, sl!]) {
+      expect(leg.functionName).toBe("submitOrderTrigger");
+      expect(leg.args![1]).toBe(`0x${"0".repeat(64)}`);
+      expect(leg.args![2]).toBe(-3n * LOT);
+    }
+    // ioc is the last argument: the stop on its default bound fires ioc, the TP does not.
+    expect([tp!.args![8], sl!.args![8]]).toEqual([false, true]);
+  });
+
+  it("passes a leg's own ioc through", () => {
+    const tx = buildOrderWithTriggers({
+      orderbookId: ORDERBOOK, side: "buy", orderType: "limit", price: 10n ** 18n, size: 3n * LOT, lotSize: LOT,
+      stopLoss: { triggerPrice: 10n ** 18n, ioc: false }, deadline: 1_700_000_000_000,
+    });
+    const { args } = decodeFunctionData({ abi: CLOB_TEST_ABI, data: tx.data });
+    expect(decodeFunctionData({ abi: CLOB_TEST_ABI, data: (args![0] as `0x${string}`[])[1]! }).args![9]).toBe(false);
+  });
+
+  it("refuses a tied exit of size 0, which would sink the whole batch", () => {
+    expect(() => withTp({ sizeFraction: 0 })).not.toThrow();
+    expect(() => buildOrderWithTriggers({
+      orderbookId: ORDERBOOK, side: "buy", orderType: "limit", price: 10n ** 18n, size: 3n * LOT, lotSize: LOT,
+      takeProfit: { triggerPrice: 2n * 10n ** 18n, sizeFraction: 0 }, deadline: 1_700_000_000_000, tiedToEntry: true,
+    })).toThrow(RangeError);
+  });
+});
+
+describe("buildSubmitTrigger with parentOrder", () => {
+  const tied = (parentOrder: Hash | number) => buildSubmitTrigger({
+    orderbookId: ORDERBOOK, side: "sell", size: LOT, triggerType: "take_profit", triggerPrice: 10n ** 18n,
+    parentOrder, deadline: 1_700_000_000_000,
+  });
+
+  it("passes a resting order's id through", () => {
+    expect(decodeFunctionData({ abi: CLOB_TEST_ABI, data: tied(TX).data }).args![1]).toBe(TX);
+  });
+
+  it("refuses a batch position a batch cannot have", () => {
+    expect(() => tied(64)).toThrow(RangeError);
+    expect(() => tied(-1)).toThrow(RangeError);
+    expect(() => tied(1.5)).toThrow(RangeError);
   });
 });
 

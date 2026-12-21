@@ -40,7 +40,7 @@ Because `order_id` is derived from the delegate rather than the master, two dele
 | Inner call | Delegated? | Notes |
 | --- | --- | --- |
 | `submitOrder`, `cancel`, `update` | ✅ | owned by the master; `order_id` keys on the delegate |
-| `submitTrigger`, `cancelTrigger`, `updateTrigger` | ✅ | same |
+| `submitTrigger`, `submitOrderTrigger`, `cancelTrigger`, `updateTrigger` | ✅ | same |
 | `submitBatch` | ✅ | every sub-intent is owned by the master; the certificate must cover the batch's `deadline` |
 | `transfer` | ❌ | rejected as the inner call **and** inside a wrapped `submitBatch` |
 | `submitSolutions`, `createMarket`, `disableMarket`, `settleMarket`, `updateMarketOracle`, `transferMarket`, nested `delegated` | ❌ | rejected at validation |
