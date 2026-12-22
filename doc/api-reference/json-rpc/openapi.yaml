@@ -2546,65 +2546,6 @@ paths:
                     signer: "0xffe5f58624f504da5143ce936923e1536e547640"
                 id: 1
 
-  /pod_listTransactions:
-    post:
-      tags: [Network & Consensus (pod_)]
-      summary: List Transactions
-      operationId: pod_listTransactions
-      description: |
-        Lists signed transactions, optionally filtered by sender and/or recipient. Newest first, except
-        with only `from_account`: then highest nonce first. The reply may be shorter than `limit` if it
-        would exceed the response size limit; the oldest rows are dropped.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [jsonrpc, method, params, id]
-              properties:
-                jsonrpc: { type: string, default: "2.0" }
-                method: { type: string, default: "pod_listTransactions" }
-                id: { type: integer, default: 1 }
-                params:
-                  type: array
-                  description: |
-                    Parameters (all optional, positional):
-                    1. `from_account` (address, nullable): filter by sender.
-                    2. `to_account` (address, nullable): filter by recipient.
-                    3. `limit` (integer, nullable): maximum number of transactions to return (default and cap 1,000).
-                  example: ["0x742d35Cc6634C0532925a3b844Bc9e7595f2bD28", null, 100]
-      responses:
-        '200':
-          description: Array of signed transaction objects
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  jsonrpc: { type: string }
-                  result:
-                    type: array
-                    items: { $ref: '#/components/schemas/SignedTransaction' }
-                  id: { type: integer }
-              example:
-                jsonrpc: "2.0"
-                result:
-                  - tx:
-                      Eip1559:
-                        chainId: "0x50d"
-                        nonce: "0x1"
-                        gas: "0xf4240"
-                        maxFeePerGas: "0x3b9aca00"
-                        maxPriorityFeePerGas: "0x0"
-                        to: "0x50d0000000000000000000000000000000000001"
-                        value: "0x0"
-                        accessList: []
-                        input: "0xa98b3cbd000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-                    hash: [114, 175, 231, 96, 236, 238, 247, 49, 191, 51, 88, 69, 136, 187, 133, 244, 101, 244, 141, 221, 178, 3, 129, 66, 67, 155, 215, 89, 43, 68, 122, 91]
-                    signature: "0x866b420e612ad5e35d4eb736e0b00d1263edf8e438f20424778e2021de425da54ca5fdb7a749fde43a63db99ee35a0b94110313b7efbd86cf40114ee5e96992c00"
-                    signer: "0xffe5f58624f504da5143ce936923e1536e547640"
-                id: 1
-
   /pod_getProcessedDeposits:
     post:
       tags: [Network & Consensus (pod_)]
@@ -4821,7 +4762,7 @@ components:
 
     SignedTransaction:
       type: object
-      description: A signed Pod transaction, as returned by `pod_getTransactions` and `pod_listTransactions`.
+      description: A signed Pod transaction, as returned by `pod_getTransactions`.
       required: [tx, hash, signature, signer]
       properties:
         tx:
