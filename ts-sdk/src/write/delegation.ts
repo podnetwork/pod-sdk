@@ -10,9 +10,7 @@
 // DelegatedWallet exposes is submit(); "logging out" is dropping the object.
 // Keep it that way.
 
-import {
-  BaseError, RpcRequestError, createWalletClient, defineChain, encodeFunctionData, http, keccak256, parseAbi, recoverTypedDataAddress,
-} from "viem";
+import { encodeFunctionData, keccak256, parseAbi, recoverTypedDataAddress } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import type { Address, Hash, Hex } from "../types/public.js";
 import { PodRpcError, rpc } from "../transport/jsonrpc.js";
@@ -93,12 +91,6 @@ export async function createDelegatedWallet(p: CreateDelegatedWalletParams): Pro
     throw new Error(`delegation signed by ${recovered}, not ${p.master} — is the right account active?`);
   }
 
-  const chain = defineChain({
-    id: p.chainId, name: `pod-${p.chainId}`,
-    nativeCurrency: { name: "pETH", symbol: "pETH", decimals: 18 },
-    rpcUrls: { default: { http: [p.rpcUrl] } },
-  });
-  const client = createWalletClient({ account, chain, transport: http(p.rpcUrl, { fetchFn: p.fetch }) });
   const doFetch = p.fetch ?? fetch;
 
   const submit = async (tx: PodTxRequest): Promise<Hash> => {
@@ -124,9 +116,13 @@ export async function createDelegatedWallet(p: CreateDelegatedWalletParams): Pro
       args: [p.master, validUntil, signature, tx.data],
     });
     const sign = async () => {
-      const maxFeePerGas = BigInt(await rpc<string>(p.rpcUrl, "eth_gasPrice", [], { fetch: doFetch }));
-      const prepared = await client.prepareTransactionRequest({ ...tx, data, account, chain, maxFeePerGas });
-      return client.signTransaction(prepared as never);
+      const [gasPrice, nonce] = await Promise.all([
+        rpc<string>(p.rpcUrl, "eth_gasPrice", [], { fetch: doFetch }),
+        rpc<string>(p.rpcUrl, "eth_getTransactionCount", [account.address, "pending"], { fetch: doFetch }),
+      ]);
+      return account.signTransaction({
+        ...tx, data, chainId: p.chainId, nonce: Number(nonce), maxFeePerGas: BigInt(gasPrice),
+      });
     };
     let serialized: Hex | undefined;
     // Set once an attempt may have reached a node; from then on the bytes are never re-signed.
@@ -148,8 +144,7 @@ export async function createDelegatedWallet(p: CreateDelegatedWalletParams): Pro
       } catch (e) {
         err = e;
       }
-      if (!sending && (err instanceof PodRpcError
-        || (err instanceof BaseError && err.walk((c) => c instanceof RpcRequestError) !== null))) throw err;
+      if (!sending && err instanceof PodRpcError) throw err;
       if (err instanceof PodTxRevertError) {
         if (err.code !== RETRYABLE_REJECTION_CODE) throw err;
         if (maybeDelivered) break;
