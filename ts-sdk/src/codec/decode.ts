@@ -57,6 +57,7 @@ export function decodeMarketDynamics(w: WireMarketDynamics): Partial<Market> & {
     low24h: dec(w.low_24h),
     priceChange24hBps: w.price_change_24h,
     oraclePrice: decOpt(w.oracle_price),
+    internal: w.internal,
     markPrice: decOpt(w.mark_price),
     fundingRate: decOpt(w.funding_rate),
     fundingIndex: decOpt(w.funding_index),
@@ -167,6 +168,7 @@ function decodePerpPosition(w: WirePerpPosition): PerpPosition {
   return {
     kind: "perp",
     orderbookId: w.orderbook_id,
+    baseSymbol: w.base_symbol,
     side: w.side,
     size: dec(w.size),
     notional: dec(w.notional),

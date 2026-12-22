@@ -5,7 +5,7 @@
 import type { WireFillRow, WireSolutionRow } from "../types/wire.js";
 import type {
   ActivityType, Address, BackstopTransfer, Balances, Bar, BridgeConfig, CandleQuery,
-  Market, MarketId, Order, Orderbook, PositionsSnapshot, Resolution, Status,
+  Market, MarketId, Order, Orderbook, OrderStatus, PositionsSnapshot, Resolution, Status,
   Trigger, TxExplorer, Withdrawal, WithdrawalsQuery,
 } from "../types/public.js";
 import type {
@@ -69,6 +69,8 @@ export interface OrdersQueryRest {
   until?: number; // ms
   limit?: number;
   cursor?: string;
+  status?: OrderStatus;
+  orderbook?: MarketId;
 }
 export interface ActivityQueryRest {
   types?: ActivityType[];
@@ -210,6 +212,8 @@ export class PodRestClient {
       limit: q?.limit,
       cursor: q?.cursor,
       timestamp: minTimestampUs,
+      status: q?.status,
+      orderbook: q?.orderbook,
     });
     return {
       orders: w.orders.map(decodeOrder),
@@ -273,8 +277,8 @@ export class PodRestClient {
     };
   }
 
-  async orderbook(id: MarketId, minTimestampUs?: number): Promise<Orderbook> {
-    return decodeOrderbook(await this.get<WireOrderbook>(`/clob/orderbook/${id}`, { timestamp: minTimestampUs }));
+  async orderbook(id: MarketId, minTimestampUs?: number, depth?: number): Promise<Orderbook> {
+    return decodeOrderbook(await this.get<WireOrderbook>(`/clob/orderbook/${id}`, { timestamp: minTimestampUs, depth }));
   }
 
   /** Perp positions + account aggregates (spot holdings are at `/clob/balances`). */
