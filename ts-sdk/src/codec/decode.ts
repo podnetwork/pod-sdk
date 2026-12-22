@@ -81,6 +81,7 @@ export function decodeCandle(w: WireCandle): Bar {
     quoteVolume: dec(w.quote_volume),
     oraclePrice: decOpt(w.oracle_price),
     markPrice: decOpt(w.mark_price),
+    fundingRate: decOpt(w.funding_rate),
   };
 }
 
