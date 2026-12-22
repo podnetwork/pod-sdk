@@ -428,15 +428,14 @@ describe("DelegatedWallet.submit", () => {
     const sent: Hex[] = [];
     const receiptQueries: string[] = [];
     const sentAt: number[] = [];
-    let signs = 0;
+    const methods: string[] = [];
     const fetchFn = vi.fn(async (_url: unknown, init?: RequestInit) => {
       const req = JSON.parse(String(init!.body)) as { id: number; method: string; params: unknown[] };
+      methods.push(req.method);
       let reply: Reply;
-      if (overrides[req.method]) {
-        if (req.method === "eth_gasPrice") signs++;
-        reply = overrides[req.method]!;
-      } else switch (req.method) {
-        case "eth_gasPrice": signs++; reply = { result: "0x1" }; break;
+      if (overrides[req.method]) reply = overrides[req.method]!;
+      else switch (req.method) {
+        case "eth_gasPrice": reply = { result: "0x1" }; break;
         case "eth_getTransactionCount": reply = { result: `0x${(nonces.length > 1 ? nonces.shift()! : nonces[0]!).toString(16)}` }; break;
         case "eth_getTransactionReceipt": receiptQueries.push(req.params[0] as string);
           reply = { result: receipts.length > 1 ? receipts.shift() : receipts[0] };
@@ -446,7 +445,6 @@ describe("DelegatedWallet.submit", () => {
           sentAt.push(Date.now());
           reply = sends.shift()!;
           break;
-        case "eth_chainId": reply = { result: "0x50d" }; break;
         default: reply = { error: { code: -32601, message: "Method not found" } };
       }
       if (reply === "hang") {
@@ -460,7 +458,7 @@ describe("DelegatedWallet.submit", () => {
       master: master.address, chainId: 1293, rpcUrl: "http://rpc", ttlMs: 3_600_000, fetch: fetchFn,
       signTypedData: (td) => master.signTypedData(td),
     });
-    return { wallet, sent, sentAt, receiptQueries, signs: () => signs };
+    return { wallet, sent, sentAt, receiptQueries, methods, signs: () => methods.filter((m) => m === "eth_gasPrice").length };
   }
 
   const TX_REQ: PodTxRequest = {
@@ -481,6 +479,15 @@ describe("DelegatedWallet.submit", () => {
     await vi.advanceTimersByTimeAsync(11_000);
     return pending;
   };
+
+  it("reads only the gas price and the nonce before the send", async () => {
+    const { wallet, sent, methods } = await setup([{ result: "0xok" }], [3]);
+    expect(await wallet.submit(TX_REQ)).toBe("0xok");
+    expect(methods).toEqual(["eth_gasPrice", "eth_getTransactionCount", "eth_sendRawTransaction"]);
+    expect(parseTransaction(sent[0]!)).toMatchObject({
+      type: "eip1559", chainId: 1293, nonce: 3, maxFeePerGas: 1n, gas: 1_000_000n, to: CLOB_ADDRESS,
+    });
+  });
 
   it("re-signs with a fresh nonce after a rejection on the first attempt, without a receipt check", async () => {
     const { wallet, sent, receiptQueries } = await setup([PAST_NONCE, { result: "0xok" }], [3, 4]);
@@ -541,10 +548,11 @@ describe("DelegatedWallet.submit", () => {
     expect(signs()).toBe(1);
   });
 
-  it.each(["eth_gasPrice", "eth_getTransactionCount"])("gives up within the budget when %s hangs", async (method) => {
-    const { wallet, sent } = await setup([], [3], [null], { [method]: "hang" });
+  it.each(["eth_gasPrice", "eth_getTransactionCount"])("reads in parallel and gives up within the budget when %s hangs", async (method) => {
+    const { wallet, sent, methods } = await setup([], [3], [null], { [method]: "hang" });
     const err = await settle(() => wallet.submit(TX_REQ));
     expect(String(err)).toContain("submit gave up after 10s");
+    expect(methods).toEqual(["eth_gasPrice", "eth_getTransactionCount"]);
     expect(sent).toHaveLength(0);
   });
 
