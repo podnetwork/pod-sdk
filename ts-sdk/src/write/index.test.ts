@@ -4,7 +4,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
 import { createDelegatedWallet } from "./delegation.js";
 import {
-  alignSize, BRIDGE_ADDRESS, buildClosePosition, CLOB_ADDRESS, buildOrderWithTriggers, buildSubmitBatch,
+  alignLimitPrice, alignSize, BRIDGE_ADDRESS, buildClosePosition, CLOB_ADDRESS, buildOrderWithTriggers, buildSubmitBatch,
   buildSubmitOrder, buildSubmitTrigger, buildUpdateOrder, buildUpdateTrigger, buildWithdraw,
   decodeRevertReason, MINT_ADDRESS, mint, NATIVE_USD_ADDRESS, PodDeliveryUnknownError, PodTxRevertError, protectivePrice, sendRawTransaction,
   waitForReceipt, type PodTxRequest,
@@ -337,6 +337,188 @@ describe("buildClosePosition", () => {
       deadline: 1_700_000_000_000,
     });
     expect(encodedSize(tx)).toBe(-3n * LOT);
+  });
+});
+
+describe("alignLimitPrice", () => {
+  const TICK = 10n ** 16n; // 0.01
+
+  it("floors buy prices and ceils sell prices onto the tick", () => {
+    const offTick = 100_005n * 10n ** 15n; // 100.005
+    expect(alignLimitPrice(offTick, TICK, "buy")).toBe(100_00n * TICK);
+    expect(alignLimitPrice(offTick, TICK, "sell")).toBe(100_01n * TICK);
+  });
+
+  it("leaves exact tick multiples and zero unchanged for both sides", () => {
+    const onTick = 100_00n * TICK;
+    expect(alignLimitPrice(onTick, TICK, "buy")).toBe(onTick);
+    expect(alignLimitPrice(onTick, TICK, "sell")).toBe(onTick);
+    expect(alignLimitPrice(0n, TICK, "buy")).toBe(0n);
+    expect(alignLimitPrice(0n, TICK, "sell")).toBe(0n);
+  });
+
+  it("handles sub-tick prices and unconstrained (<= 0) ticks", () => {
+    expect(alignLimitPrice(1n, 10n, "buy")).toBe(0n);
+    expect(alignLimitPrice(1n, 10n, "sell")).toBe(10n);
+    expect(alignLimitPrice(123n, 0n, "buy")).toBe(123n);
+    expect(alignLimitPrice(123n, 0n, "sell")).toBe(123n);
+  });
+});
+
+describe("side-aware tick alignment in order and trigger builders", () => {
+  const TICK = 10n ** 16n; // 0.01
+  const encodedOrderPrice = (tx: { data: `0x${string}` }) =>
+    decodeFunctionData({ abi: CLOB_TEST_ABI, data: tx.data }).args![2] as bigint;
+  const encodedTriggerPrices = (tx: { data: `0x${string}` }) => {
+    const { functionName, args } = decodeFunctionData({ abi: CLOB_TEST_ABI, data: tx.data });
+    if (functionName === "submitTrigger") {
+      return { limitPrice: args![2] as bigint, triggerPrice: args![3] as bigint };
+    }
+    if (functionName === "updateTrigger") {
+      return { limitPrice: args![3] as bigint, triggerPrice: args![4] as bigint };
+    }
+    throw new Error(`unexpected function: ${functionName}`);
+  };
+
+  it("ceils a sell limit price and floors a buy limit price in buildSubmitOrder", () => {
+    const offTick = 100_005n * 10n ** 15n; // 100.005
+    const sellTx = order({ side: "sell", orderType: "limit", price: offTick, tickPrecision: TICK });
+    const buyTx = order({ side: "buy", orderType: "limit", price: offTick, tickPrecision: TICK });
+    expect(encodedOrderPrice(sellTx)).toBe(100_01n * TICK);
+    expect(encodedOrderPrice(buyTx)).toBe(100_00n * TICK);
+
+    // Exact multiples stay unchanged on both sides.
+    const onTick = 100_00n * TICK;
+    expect(encodedOrderPrice(order({ side: "sell", orderType: "limit", price: onTick, tickPrecision: TICK }))).toBe(onTick);
+    expect(encodedOrderPrice(order({ side: "buy", orderType: "limit", price: onTick, tickPrecision: TICK }))).toBe(onTick);
+  });
+
+  it("keeps buildClosePosition within the requested slippage bound for both longs and shorts", () => {
+    const mark = 100_003n * 10n ** 15n; // 100.003
+    const longBound = (mark * 9_500n) / 10_000n; // 95.00285
+    const longClose = buildClosePosition({
+      orderbookId: ORDERBOOK,
+      side: "long",
+      size: 10n ** 18n,
+      price: mark,
+      slippageBps: 500,
+      tickPrecision: TICK,
+      deadline: 1_700_000_000_000,
+    });
+    expect(encodedOrderPrice(longClose)).toBe(95_01n * TICK);
+    expect(encodedOrderPrice(longClose)).toBeGreaterThanOrEqual(longBound);
+
+    const shortBound = (mark * 10_500n) / 10_000n; // 105.00315
+    const shortClose = buildClosePosition({
+      orderbookId: ORDERBOOK,
+      side: "short",
+      size: 10n ** 18n,
+      price: mark,
+      slippageBps: 500,
+      tickPrecision: TICK,
+      deadline: 1_700_000_000_000,
+    });
+    expect(encodedOrderPrice(shortClose)).toBe(105_00n * TICK);
+    expect(encodedOrderPrice(shortClose)).toBeLessThanOrEqual(shortBound);
+  });
+
+  it("ceils sell limitPrice and floors triggerPrice in buildSubmitTrigger", () => {
+    const sellTp = buildSubmitTrigger({
+      orderbookId: ORDERBOOK,
+      side: "sell",
+      size: 10n ** 18n,
+      triggerType: "take_profit",
+      triggerPrice: 110_005n * 10n ** 15n, // 110.005 -> floors to 110.00
+      limitPrice: 109_995n * 10n ** 15n, // 109.995 -> ceils to 110.00
+      tickPrecision: TICK,
+      deadline: 1_700_000_000_000,
+    });
+    expect(encodedTriggerPrices(sellTp)).toEqual({
+      triggerPrice: 110_00n * TICK,
+      limitPrice: 110_00n * TICK,
+    });
+
+    // Default stop-loss protective bound landing off-tick: 100.01 * 0.95 = 95.0095 -> 95.01
+    const sellSl = buildSubmitTrigger({
+      orderbookId: ORDERBOOK,
+      side: "sell",
+      size: 10n ** 18n,
+      triggerType: "stop_loss",
+      triggerPrice: 100_01n * TICK,
+      slippageBps: 500,
+      tickPrecision: TICK,
+      deadline: 1_700_000_000_000,
+    });
+    expect(encodedTriggerPrices(sellSl)).toEqual({
+      triggerPrice: 100_01n * TICK,
+      limitPrice: 95_01n * TICK,
+    });
+
+    // Buy stop-loss protective bound landing off-tick: 100.01 * 1.05 = 105.0105 -> floors to 105.01
+    const buySl = buildSubmitTrigger({
+      orderbookId: ORDERBOOK,
+      side: "buy",
+      size: 10n ** 18n,
+      triggerType: "stop_loss",
+      triggerPrice: 100_01n * TICK,
+      slippageBps: 500,
+      tickPrecision: TICK,
+      deadline: 1_700_000_000_000,
+    });
+    expect(encodedTriggerPrices(buySl)).toEqual({
+      triggerPrice: 100_01n * TICK,
+      limitPrice: 105_01n * TICK,
+    });
+  });
+
+  it("ceils sell limitPrice and floors buy limitPrice in buildUpdateTrigger", () => {
+    const sellUpdate = buildUpdateTrigger({
+      orderbookId: ORDERBOOK,
+      triggerOrderId: TX,
+      side: "sell",
+      size: 10n ** 18n,
+      triggerType: "take_profit",
+      triggerPrice: 110_005n * 10n ** 15n,
+      limitPrice: 109_995n * 10n ** 15n,
+      tickPrecision: TICK,
+      deadline: 1_700_000_000_000,
+    });
+    expect(encodedTriggerPrices(sellUpdate)).toEqual({
+      triggerPrice: 110_00n * TICK,
+      limitPrice: 110_00n * TICK,
+    });
+
+    const sellSlUpdate = buildUpdateTrigger({
+      orderbookId: ORDERBOOK,
+      triggerOrderId: TX,
+      side: "sell",
+      size: 10n ** 18n,
+      triggerType: "stop_loss",
+      triggerPrice: 100_01n * TICK,
+      slippageBps: 500,
+      tickPrecision: TICK,
+      deadline: 1_700_000_000_000,
+    });
+    expect(encodedTriggerPrices(sellSlUpdate)).toEqual({
+      triggerPrice: 100_01n * TICK,
+      limitPrice: 95_01n * TICK,
+    });
+
+    const buyUpdate = buildUpdateTrigger({
+      orderbookId: ORDERBOOK,
+      triggerOrderId: TX,
+      side: "buy",
+      size: 10n ** 18n,
+      triggerType: "take_profit",
+      triggerPrice: 90_005n * 10n ** 15n,
+      limitPrice: 90_005n * 10n ** 15n,
+      tickPrecision: TICK,
+      deadline: 1_700_000_000_000,
+    });
+    expect(encodedTriggerPrices(buyUpdate)).toEqual({
+      triggerPrice: 90_00n * TICK,
+      limitPrice: 90_00n * TICK,
+    });
   });
 });
 

@@ -84,6 +84,16 @@ export function alignPrice(price: bigint, tick: bigint): bigint {
   return tick > 0n ? (price / tick) * tick : price;
 }
 
+/**
+ * Align an order's limit (or protective) price to the tick in the side-safe direction:
+ * buys floor so they never pay more than asked; sells ceil so they never fill below
+ * the requested price or accept more slippage than requested.
+ */
+export function alignLimitPrice(price: bigint, tick: bigint, side: "buy" | "sell"): bigint {
+  const floored = alignPrice(price, tick);
+  return side === "sell" && floored < price ? floored + tick : floored;
+}
+
 /** Floor a microsecond timestamp to a multiple of the auction interval. */
 export function alignDeadline(us: bigint, intervalUs: bigint): bigint {
   return intervalUs > 0n ? (us / intervalUs) * intervalUs : us;
@@ -109,7 +119,7 @@ export function buildSubmitOrder(p: SubmitOrderParams): PodTxRequest {
   // Align the magnitude before the sign: flooring a negative rounds it the wrong way.
   const size = p.lotSize ? alignSize(p.size, p.lotSize) : p.size;
   const signedSize = p.side === "sell" ? -size : size;
-  const price = p.tickPrecision ? alignPrice(p.price, p.tickPrecision) : p.price;
+  const price = p.tickPrecision ? alignLimitPrice(p.price, p.tickPrecision, p.side) : p.price;
   const interval = p.auctionIntervalUs ? BigInt(p.auctionIntervalUs) : 0n;
   const deadline = alignDeadline(us(p.deadline, nowUs + FAR_US), interval);
   const ttl = alignDeadline(us(p.ttl, nowUs + FAR_US + 30n * 24n * 3600n * 1_000_000n), interval);
@@ -341,9 +351,9 @@ export function buildSubmitTrigger(p: SubmitTriggerParams): PodTxRequest {
   const nowUs = BigInt(Date.now()) * 1000n;
   const size = p.lotSize ? alignSize(p.size, p.lotSize) : p.size;
   const signedSize = p.side === "sell" ? -size : size;
-  const align = (v: bigint) => (p.tickPrecision ? alignPrice(v, p.tickPrecision) : v);
-  const triggerPrice = align(p.triggerPrice);
-  const limitPrice = align(p.limitPrice ?? firedLimit(p.triggerType, p.side, triggerPrice, p.slippageBps));
+  const triggerPrice = p.tickPrecision ? alignPrice(p.triggerPrice, p.tickPrecision) : p.triggerPrice;
+  const rawLimit = p.limitPrice ?? firedLimit(p.triggerType, p.side, triggerPrice, p.slippageBps);
+  const limitPrice = p.tickPrecision ? alignLimitPrice(rawLimit, p.tickPrecision, p.side) : rawLimit;
   const interval = p.auctionIntervalUs ? BigInt(p.auctionIntervalUs) : 0n;
   const deadline = alignDeadline(us(p.deadline, nowUs + FAR_US), interval);
   // ttl as a RELATIVE duration (< deadline ⇒ the CLOB reads it relative to the deadline).
@@ -405,9 +415,9 @@ export function buildUpdateTrigger(p: UpdateTriggerParams): PodTxRequest {
   const nowUs = BigInt(Date.now()) * 1000n;
   const size = p.lotSize ? alignSize(p.size, p.lotSize) : p.size;
   const signedSize = p.side === "sell" ? -size : size;
-  const align = (v: bigint) => (p.tickPrecision ? alignPrice(v, p.tickPrecision) : v);
-  const triggerPrice = align(p.triggerPrice);
-  const limitPrice = align(p.limitPrice ?? firedLimit(p.triggerType, p.side, triggerPrice, p.slippageBps));
+  const triggerPrice = p.tickPrecision ? alignPrice(p.triggerPrice, p.tickPrecision) : p.triggerPrice;
+  const rawLimit = p.limitPrice ?? firedLimit(p.triggerType, p.side, triggerPrice, p.slippageBps);
+  const limitPrice = p.tickPrecision ? alignLimitPrice(rawLimit, p.tickPrecision, p.side) : rawLimit;
   const interval = p.auctionIntervalUs ? BigInt(p.auctionIntervalUs) : 0n;
   const deadline = alignDeadline(us(p.deadline, nowUs + FAR_US), interval);
   const data = encodeFunctionData({
