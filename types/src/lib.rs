@@ -9,8 +9,9 @@ pub mod pagination;
 
 pub use crate::{
     consensus::{
-        Attestation, Certificate, Committee, HeadlessAttestation, attestation::AttestedTx,
-        attestation::ReceiptAttestation, attestation_metadata::AttestationMetadata,
+        Attestation, Certificate, Committee, CommitteeResponse, HeadlessAttestation,
+        attestation::AttestedTx, attestation::ReceiptAttestation,
+        attestation_metadata::AttestationMetadata,
     },
     cryptography::{
         Hash, Hashable, MerkleTree, Merkleizable,
