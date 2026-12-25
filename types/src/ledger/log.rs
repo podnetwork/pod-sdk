@@ -15,7 +15,7 @@ use crate::{
         hash::Hashable,
         merkle_tree::{MerkleBuilder, MerkleProof, StandardMerkleTree, index_prefix},
     },
-    metadata::{MetadataWrappedItem, PodLogMetadata},
+    metadata::PodLogMetadata,
 };
 
 use super::Receipt;
@@ -76,40 +76,50 @@ impl Hashable for Log {
     }
 }
 
-pub type VerifiableLog = MetadataWrappedItem<RPCLog, PodLogMetadata>;
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct VerifiableLog {
+    #[serde(flatten)]
+    pub inner: RPCLog,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pod_metadata: Option<PodLogMetadata>,
+}
 
 impl VerifiableLog {
-    // returns none if RPC did not provide `log_index` or if the provided `log_index` does not correspond to any log on the receipt
+    // returns none if pod_metadata is absent, RPC did not provide `log_index`, or if the provided `log_index` does not correspond to any log on the receipt
     // result can be proven with MerkleTree::verify_multi_proof(leaves, proof)
     pub fn generate_multi_proof(&self) -> Option<(Vec<Hash>, MerkleMultiProof)> {
-        self.inner.log_index.and_then(|i| {
-            self.pod_metadata
-                .receipt
-                .generate_multi_proof_for_log(i.try_into().unwrap())
-        })
+        let metadata = self.pod_metadata.as_ref()?;
+        let index = self.inner.log_index?.try_into().ok()?;
+        metadata.receipt.generate_multi_proof_for_log(index)
     }
     pub fn verify(&self, committee: &Committee) -> Result<(), CommitteeError> {
+        let Some(metadata) = self.pod_metadata.as_ref() else {
+            return Err(CommitteeError::InsufficientQuorum {
+                got: 0,
+                required: committee.quorum_size,
+            });
+        };
         committee.verify_certificate(&Certificate {
-            signatures: self
-                .pod_metadata
+            signatures: metadata
                 .attestations
                 .iter()
                 .map(|att| att.signature)
                 .collect(),
-            certified: self.pod_metadata.receipt.clone(),
+            certified: metadata.receipt.clone(),
         })
     }
-    pub fn confirmation_time(&self) -> Timestamp {
-        let num_attestations = self.pod_metadata.attestations.len();
-        self.pod_metadata.attestations[num_attestations / 2].timestamp
+    pub fn confirmation_time(&self) -> Option<Timestamp> {
+        let attestations = &self.pod_metadata.as_ref()?.attestations;
+        if attestations.is_empty() {
+            return None;
+        }
+        Some(attestations[attestations.len() / 2].timestamp)
     }
 
     pub fn generate_proof(&self) -> Option<MerkleProof> {
-        self.inner.log_index.and_then(|i| {
-            self.pod_metadata
-                .receipt
-                .generate_proof_for_log_hash(i.try_into().unwrap())
-        })
+        let metadata = self.pod_metadata.as_ref()?;
+        let index = self.inner.log_index?.try_into().ok()?;
+        metadata.receipt.generate_proof_for_log_hash(index)
     }
 
     pub fn get_leaf(&self) -> Hash {
@@ -121,7 +131,10 @@ impl VerifiableLog {
     }
 
     pub fn aggregate_signatures(&self) -> Vec<u8> {
-        self.pod_metadata
+        let Some(metadata) = self.pod_metadata.as_ref() else {
+            return Vec::new();
+        };
+        metadata
             .attestations
             .iter()
             .map(|a| a.signature.as_bytes())
@@ -132,7 +145,10 @@ impl VerifiableLog {
     }
 
     fn sort_attestations_by_timestamp(&self) -> Vec<&TimestampedHeadlessAttestation> {
-        self.pod_metadata
+        let Some(metadata) = self.pod_metadata.as_ref() else {
+            return Vec::new();
+        };
+        metadata
             .attestations
             .iter()
             .sorted_by_key(|a| a.timestamp)
@@ -245,7 +261,7 @@ mod test {
 
         let verifiable_log = VerifiableLog {
             inner: rpc_log,
-            pod_metadata: PodLogMetadata {
+            pod_metadata: Some(PodLogMetadata {
                 attestations: vec![],
                 receipt: Receipt {
                     status: true,
@@ -259,12 +275,14 @@ mod test {
                     to: Some(to),
                     contract_address: None,
                 },
-            },
+            }),
         };
 
         let proof = verifiable_log.generate_proof().unwrap();
         let receipt_root = verifiable_log
             .pod_metadata
+            .as_ref()
+            .unwrap()
             .receipt
             .to_merkle_tree()
             .hash_custom();
@@ -359,7 +377,7 @@ mod test {
 
         let verifiable_log = VerifiableLog {
             inner: rpc_log,
-            pod_metadata: PodLogMetadata {
+            pod_metadata: Some(PodLogMetadata {
                 attestations: vec![],
                 receipt: Receipt {
                     status: true,
@@ -373,17 +391,65 @@ mod test {
                     to: Some(to),
                     contract_address: None,
                 },
-            },
+            }),
         };
 
         let proof = verifiable_log.generate_proof().unwrap();
         let receipt_root = verifiable_log
             .pod_metadata
+            .as_ref()
+            .unwrap()
             .receipt
             .to_merkle_tree()
             .hash_custom();
 
         assert!(verifiable_log.verify_proof(receipt_root, proof));
         assert_eq!(verifiable_log.inner.log_index, Some(1));
+    }
+
+    #[test]
+    fn test_verifiable_log_deserializes_plain_node_log_without_pod_metadata() {
+        let payload = serde_json::json!({
+            "address": "0x50d0000000000000000000000000000000000002",
+            "topics": ["0x71a5674c44b823bc0df08201dfeb2e8bdf698cd684fd2bbaa79adcf2c99fc186"],
+            "data": "0x",
+            "blockHash": null,
+            "blockNumber": null,
+            "transactionIndex": null,
+            "transactionHash": "0x63dfbb7b3294d3d9aedb9bd1a306ec40156d0da1c374b2348f60c57186704fcd",
+            "logIndex": "0x0",
+            "removed": false
+        });
+
+        let log: VerifiableLog = serde_json::from_value(payload).unwrap();
+        assert!(log.pod_metadata.is_none());
+        assert_eq!(
+            log.address(),
+            "0x50d0000000000000000000000000000000000002"
+                .parse::<Address>()
+                .unwrap()
+        );
+        assert_eq!(log.log_index, Some(0));
+        assert!(log.generate_proof().is_none());
+        assert!(log.generate_multi_proof().is_none());
+        assert!(log.confirmation_time().is_none());
+        assert!(log.aggregate_signatures().is_empty());
+
+        let committee = Committee::new(
+            ["0x1111111111111111111111111111111111111111"
+                .parse::<Address>()
+                .unwrap()],
+            1,
+        );
+        assert!(matches!(
+            log.verify(&committee),
+            Err(CommitteeError::InsufficientQuorum {
+                got: 0,
+                required: 1
+            })
+        ));
+
+        let serialized = serde_json::to_value(&log).unwrap();
+        assert!(serialized.get("pod_metadata").is_none());
     }
 }
